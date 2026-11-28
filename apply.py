@@ -17,11 +17,14 @@ def main(variant):
     if variant not in ("A11+KSU", "A12+"):
         raise SystemExit("Expected A11+KSU or A12+")
     series = PACKAGE / "series" / variant
+    projects = PROJECTS.copy()
+    if variant == "A11+KSU":
+        projects["frameworks_opt_net_wifi"] = "frameworks/opt/net/wifi"
     bases = (series / "bases.txt").read_text().splitlines()
-    if len(bases) != len(PROJECTS):
+    if len(bases) != len(projects):
         raise SystemExit("Quark patches: invalid base list")
     pending = []
-    for (name, path), base in zip(PROJECTS.items(), bases):
+    for (name, path), base in zip(projects.items(), bases):
         git = ["git", "-C", str(ROOT / path)]
         head = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
         if head != base:

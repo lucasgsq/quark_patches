@@ -1,0 +1,41 @@
+--- a/service/java/com/android/server/wifi/ClientModeImpl.java
++++ b/service/java/com/android/server/wifi/ClientModeImpl.java
+@@ -3315,11 +3315,16 @@
+         }
+     }
+ 
++    private MacAddress mQuarkFactoryMac;
++
+     /**
+      * Sets the current MAC to the factory MAC address.
+      */
+     private void setCurrentMacToFactoryMac(WifiConfiguration config) {
+         MacAddress factoryMac = mWifiNative.getFactoryMacAddress(mInterfaceName);
++        if (factoryMac == null && mQuarkFactoryMac != null) {
++            factoryMac = mQuarkFactoryMac;
++        }
+         if (factoryMac == null) {
+             Log.e(TAG, "Fail to set factory MAC address. Factory MAC is null.");
+             return;
+@@ -3624,7 +3629,20 @@
+         mLastSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
+         mLastSimBasedConnectionCarrierName = null;
+         mLastSignalLevel = -1;
+-        if (isConnectedMacRandomizationEnabled()) {
++        // Quark applies MAC changes when selecting a network.
++        final String device = android.os.Build.DEVICE;
++        final boolean isQuark = "quark".equals(device) || device.startsWith("quark_");
++        if (isQuark && mQuarkFactoryMac == null) {
++            final String initialMac = mWifiNative.getMacAddress(mInterfaceName);
++            if (initialMac != null) {
++                final MacAddress candidate = MacAddress.fromString(initialMac);
++                if ((candidate.toByteArray()[0] & 3) == 0
++                        && !"00:00:00:00:00:00".equals(candidate.toString())) {
++                    mQuarkFactoryMac = candidate;
++                }
++            }
++        }
++        if (isConnectedMacRandomizationEnabled() && !isQuark) {
+             mWifiNative.setMacAddress(mInterfaceName, MacAddressUtils.createRandomUnicastAddress());
+         }
+         mWifiInfo.setMacAddress(mWifiNative.getMacAddress(mInterfaceName));
