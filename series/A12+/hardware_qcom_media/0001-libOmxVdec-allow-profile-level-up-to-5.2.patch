@@ -1,0 +1,64 @@
+From efd4fd850c712bc43b2462b2ad3d753a8e0af043 Mon Sep 17 00:00:00 2001
+From: Felipe Leon <fglfgl27@gmail.com>
+Date: Fri, 27 Dec 2019 23:17:54 -0300
+Subject: [PATCH 1/5] libOmxVdec allow profile level up to 5.2
+
+same as the avc hw encoder
+Tested with 1080p60 7mbps level 5.2 (mine avc1.640034) streams plays fine way better then omx.google, codec status shows 5.2
+
+without this player on auto playback may chose to use the sw decoder has it has a higher level
+but those have worst performance in relation to the hw one because of that they lag
+
+Signed-off-by: Felipe Leon <fglfgl27@gmail.com>
+---
+ mm-video-v4l2/vidc/vdec/src/omx_vdec_hevc.cpp    | 6 +++---
+ mm-video-v4l2/vidc/vdec/src/omx_vdec_msm8974.cpp | 6 +++---
+ 2 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/mm-video-v4l2/vidc/vdec/src/omx_vdec_hevc.cpp b/mm-video-v4l2/vidc/vdec/src/omx_vdec_hevc.cpp
+index 2f30394..039e1c9 100644
+--- a/mm-video-v4l2/vidc/vdec/src/omx_vdec_hevc.cpp
++++ b/mm-video-v4l2/vidc/vdec/src/omx_vdec_hevc.cpp
+@@ -2351,14 +2351,14 @@ OMX_ERRORTYPE omx_vdec::get_supported_profile_level_for_1080p(OMX_VIDEO_PARAM_PR
+         if (!strncmp(drv_ctx.kind, "OMX.qcom.video.decoder.avc",OMX_MAX_STRINGNAME_SIZE)) {
+             if (profileLevelType->nProfileIndex == 0) {
+                 profileLevelType->eProfile = OMX_VIDEO_AVCProfileBaseline;
+-                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel4;
++                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel52;
+ 
+             } else if (profileLevelType->nProfileIndex == 1) {
+                 profileLevelType->eProfile = OMX_VIDEO_AVCProfileMain;
+-                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel4;
++                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel52;
+             } else if (profileLevelType->nProfileIndex == 2) {
+                 profileLevelType->eProfile = OMX_VIDEO_AVCProfileHigh;
+-                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel4;
++                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel52;
+             } else {
+                 DEBUG_PRINT_LOW("get_parameter: OMX_IndexParamVideoProfileLevelQuerySupported nProfileIndex ret NoMore %d",
+                         profileLevelType->nProfileIndex);
+diff --git a/mm-video-v4l2/vidc/vdec/src/omx_vdec_msm8974.cpp b/mm-video-v4l2/vidc/vdec/src/omx_vdec_msm8974.cpp
+index d9429c5..923bc12 100644
+--- a/mm-video-v4l2/vidc/vdec/src/omx_vdec_msm8974.cpp
++++ b/mm-video-v4l2/vidc/vdec/src/omx_vdec_msm8974.cpp
+@@ -2787,14 +2787,14 @@ OMX_ERRORTYPE omx_vdec::get_supported_profile_level_for_1080p(OMX_VIDEO_PARAM_PR
+         if (!strncmp(drv_ctx.kind, "OMX.qcom.video.decoder.avc",OMX_MAX_STRINGNAME_SIZE)) {
+             if (profileLevelType->nProfileIndex == 0) {
+                 profileLevelType->eProfile = OMX_VIDEO_AVCProfileBaseline;
+-                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel4;
++                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel52;
+ 
+             } else if (profileLevelType->nProfileIndex == 1) {
+                 profileLevelType->eProfile = OMX_VIDEO_AVCProfileMain;
+-                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel4;
++                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel52;
+             } else if (profileLevelType->nProfileIndex == 2) {
+                 profileLevelType->eProfile = OMX_VIDEO_AVCProfileHigh;
+-                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel4;
++                profileLevelType->eLevel   = OMX_VIDEO_AVCLevel52;
+             } else {
+                 DEBUG_PRINT_LOW("get_parameter: OMX_IndexParamVideoProfileLevelQuerySupported nProfileIndex ret NoMore %lu",
+                         profileLevelType->nProfileIndex);
+-- 
+2.56.0.windows.4
+

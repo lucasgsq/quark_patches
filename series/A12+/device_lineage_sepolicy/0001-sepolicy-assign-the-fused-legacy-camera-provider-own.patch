@@ -1,0 +1,45 @@
+From 1b6adf247908659ecec0ffcdec6e7c4470376c0d Mon Sep 17 00:00:00 2001
+From: lucasgsq <lucasgsq@msn.com>
+Date: Mon, 2 Nov 2026 14:33:42 -0300
+Subject: [PATCH] sepolicy: assign the fused legacy camera provider ownership
+ role
+
+---
+ QUARK_SELINUX.md                                       | 9 +++++++++
+ legacy-common/public/legacy-camera-hal1/mediaserver.te | 6 ++++--
+ 2 files changed, 13 insertions(+), 2 deletions(-)
+ create mode 100644 QUARK_SELINUX.md
+
+diff --git a/QUARK_SELINUX.md b/QUARK_SELINUX.md
+new file mode 100644
+index 0000000..f92a2a5
+--- /dev/null
++++ b/QUARK_SELINUX.md
+@@ -0,0 +1,9 @@
++# Quark SELinux consolidation through stage 35
++
++Branch: A12+
++
++Android 12L/API 32 port for bring-up. Full Android 12 build and hardware validation remain pending. Preserve the existing userdebug/eng permissive boot configuration.
++
++This branch consolidates the source and camera-blob changes used by the incremental SELinux validation. Use the matching local_manifests branch to select all policy repositories together. No SELINUX_IGNORE_NEVERALLOWS bypass is required for the validated Android 11 policy. The custom legacy HAL1 camera ownership contract is not a claim of stock AOSP policy/CTS conformance.
++
++Pending investigations: thermal-engine DAC audit records, camera_prop reads and third-party diagnostic apps such as AIDA64. Normal observed temperature does not establish that every control path is validated. The integrated overlay has read-only metric access; no broad DAC capabilities were restored.
+diff --git a/legacy-common/public/legacy-camera-hal1/mediaserver.te b/legacy-common/public/legacy-camera-hal1/mediaserver.te
+index ffd5c57..16756be 100644
+--- a/legacy-common/public/legacy-camera-hal1/mediaserver.te
++++ b/legacy-common/public/legacy-camera-hal1/mediaserver.te
+@@ -1,6 +1,8 @@
+ # Legacy camera HAL1
+-add_service(mediaserver, cameraserver_service)
+-add_hwservice(mediaserver, fwk_camera_hwservice)
++# This legacy provider shares camera-service ownership with cameraserver.
++# Do not assign the isolated hal_camera_server role to the fused mediaserver.
++typeattribute mediaserver camera_service_server;
++typeattribute mediaserver legacy_camera_provider;
+ 
+ allow mediaserver { cameraproxy_service sensor_privacy_service }:service_manager find;
+ allow mediaserver hal_camera_hwservice:hwservice_manager find;
+-- 
+2.56.0.windows.4
+

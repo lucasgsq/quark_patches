@@ -1,0 +1,145 @@
+diff --git a/QUARK_SELINUX.md b/QUARK_SELINUX.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..55badf730eac4e8886f7d5e64a811392ba46cffd
+--- /dev/null
++++ b/QUARK_SELINUX.md
+@@ -0,0 +1,11 @@
++# Quark SELinux consolidation through stage 35
++
++Branch: A12+
++
++Android 12L/API 32 port for bring-up. Full Android 12 build and hardware validation remain pending. Preserve the existing userdebug/eng permissive boot configuration.
++
++This branch consolidates the source and camera-blob changes used by the incremental SELinux validation. Use the matching local_manifests branch to select all policy repositories together. No SELINUX_IGNORE_NEVERALLOWS bypass is required for the validated Android 11 policy. The custom legacy HAL1 camera ownership contract is not a claim of stock AOSP policy/CTS conformance.
++
++Pending investigations: thermal-engine DAC audit records, camera_prop reads and third-party diagnostic apps such as AIDA64. Normal observed temperature does not establish that every control path is validated. The integrated overlay has read-only metric access; no broad DAC capabilities were restored.
++
++The camera ownership changes preserve isolated HAL network/execute restrictions. Android 11 modifies current/API 30 public policy; Android 12 modifies current/API 32 policy and preserves older snapshots.
+diff --git a/prebuilts/api/32.0/private/property_contexts b/prebuilts/api/32.0/private/property_contexts
+index 97c06b8f0767f85110fe179c89ef339fa2d2d4ff..0b015740cb608e55742e4907ce0e9fa92c03082e 100644
+--- a/prebuilts/api/32.0/private/property_contexts
++++ b/prebuilts/api/32.0/private/property_contexts
+@@ -1230,3 +1230,7 @@ ro.bootanim.quiescent.enabled u:object_r:bootanim_config_prop:s0 exact bool
+ 
+ # dck properties
+ ro.gms.dck.eligible_wcc u:object_r:dck_prop:s0 exact int
++
++# Transient result of the read-only Quark USB boot preference reader.
++sys.quark.usb_autoboot_enabled u:object_r:exported_system_prop:s0 exact bool
++sys.quark.usb_autoboot_active u:object_r:exported_system_prop:s0 exact bool
+diff --git a/prebuilts/api/32.0/public/attributes b/prebuilts/api/32.0/public/attributes
+index 98452d7f629ad3a8dc2f3eb8d3e41259d1eaf5e2..0a64757838b3652df26e543fd3ba982822ae639f 100644
+--- a/prebuilts/api/32.0/public/attributes
++++ b/prebuilts/api/32.0/public/attributes
+@@ -404,3 +404,6 @@ expandattribute dmabuf_heap_device_type false;
+ 
+ # All types used for DSU metadata files.
+ attribute gsi_metadata_file_type;
++
++# Legacy HAL1 fused provider; isolated camera HAL restrictions remain unchanged.
++attribute legacy_camera_provider;
+diff --git a/prebuilts/api/32.0/public/camera_service_server.te b/prebuilts/api/32.0/public/camera_service_server.te
+index 352e1b7aafd8ec10a77610559d919a54d268aa79..1510f854c2e2de5e92ec4a4476484fad9eae26b2 100644
+--- a/prebuilts/api/32.0/public/camera_service_server.te
++++ b/prebuilts/api/32.0/public/camera_service_server.te
+@@ -1 +1,2 @@
++add_service(camera_service_server, cameraserver_service)
+ add_hwservice(camera_service_server, fwk_camera_hwservice)
+diff --git a/prebuilts/api/32.0/public/cameraserver.te b/prebuilts/api/32.0/public/cameraserver.te
+index 7a29240c38367f6265da1fa2911b5789ac47062a..53486f66b32a09f0d06b81c718cc1fee735672d6 100644
+--- a/prebuilts/api/32.0/public/cameraserver.te
++++ b/prebuilts/api/32.0/public/cameraserver.te
+@@ -18,8 +18,8 @@ allow cameraserver dmabuf_system_heap_device:chr_file r_file_perms;
+ # Talk with graphics composer fences
+ allow cameraserver hal_graphics_composer:fd use;
+ 
+-add_service(cameraserver, cameraserver_service)
+-add_hwservice(cameraserver, fwk_camera_hwservice)
++# Registration centralized in camera_service_server.te.
++# Registration centralized in camera_service_server.te.
+ 
+ allow cameraserver activity_service:service_manager find;
+ allow cameraserver appops_service:service_manager find;
+diff --git a/prebuilts/api/32.0/public/hal_camera.te b/prebuilts/api/32.0/public/hal_camera.te
+index 45fad56e7949d8b811ef1b6e0c6205979eb1385c..fd3e6496f0f5c3198e7273b401e7b63005b956c0 100644
+--- a/prebuilts/api/32.0/public/hal_camera.te
++++ b/prebuilts/api/32.0/public/hal_camera.te
+@@ -2,7 +2,13 @@
+ binder_call(hal_camera_client, hal_camera_server)
+ binder_call(hal_camera_server, hal_camera_client)
+ 
+-hal_attribute_hwservice(hal_camera, hal_camera_hwservice)
++allow hal_camera_client hal_camera_hwservice:hwservice_manager find;
++allow { hal_camera_server legacy_camera_provider } hal_camera_hwservice:hwservice_manager { add find };
++allow { hal_camera_server legacy_camera_provider } hidl_base_hwservice:hwservice_manager add;
++neverallow { domain -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager add;
++build_test_only(`
++  neverallow { domain -hal_camera_client -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager find;
++')
+ 
+ allow hal_camera device:dir r_dir_perms;
+ allow hal_camera video_device:dir r_dir_perms;
+diff --git a/private/property_contexts b/private/property_contexts
+index 97c06b8f0767f85110fe179c89ef339fa2d2d4ff..0b015740cb608e55742e4907ce0e9fa92c03082e 100644
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -1230,3 +1230,7 @@ ro.bootanim.quiescent.enabled u:object_r:bootanim_config_prop:s0 exact bool
+ 
+ # dck properties
+ ro.gms.dck.eligible_wcc u:object_r:dck_prop:s0 exact int
++
++# Transient result of the read-only Quark USB boot preference reader.
++sys.quark.usb_autoboot_enabled u:object_r:exported_system_prop:s0 exact bool
++sys.quark.usb_autoboot_active u:object_r:exported_system_prop:s0 exact bool
+diff --git a/public/attributes b/public/attributes
+index 98452d7f629ad3a8dc2f3eb8d3e41259d1eaf5e2..0a64757838b3652df26e543fd3ba982822ae639f 100644
+--- a/public/attributes
++++ b/public/attributes
+@@ -404,3 +404,6 @@ expandattribute dmabuf_heap_device_type false;
+ 
+ # All types used for DSU metadata files.
+ attribute gsi_metadata_file_type;
++
++# Legacy HAL1 fused provider; isolated camera HAL restrictions remain unchanged.
++attribute legacy_camera_provider;
+diff --git a/public/camera_service_server.te b/public/camera_service_server.te
+index 352e1b7aafd8ec10a77610559d919a54d268aa79..1510f854c2e2de5e92ec4a4476484fad9eae26b2 100644
+--- a/public/camera_service_server.te
++++ b/public/camera_service_server.te
+@@ -1 +1,2 @@
++add_service(camera_service_server, cameraserver_service)
+ add_hwservice(camera_service_server, fwk_camera_hwservice)
+diff --git a/public/cameraserver.te b/public/cameraserver.te
+index 7a29240c38367f6265da1fa2911b5789ac47062a..53486f66b32a09f0d06b81c718cc1fee735672d6 100644
+--- a/public/cameraserver.te
++++ b/public/cameraserver.te
+@@ -18,8 +18,8 @@ allow cameraserver dmabuf_system_heap_device:chr_file r_file_perms;
+ # Talk with graphics composer fences
+ allow cameraserver hal_graphics_composer:fd use;
+ 
+-add_service(cameraserver, cameraserver_service)
+-add_hwservice(cameraserver, fwk_camera_hwservice)
++# Registration centralized in camera_service_server.te.
++# Registration centralized in camera_service_server.te.
+ 
+ allow cameraserver activity_service:service_manager find;
+ allow cameraserver appops_service:service_manager find;
+diff --git a/public/hal_camera.te b/public/hal_camera.te
+index 45fad56e7949d8b811ef1b6e0c6205979eb1385c..fd3e6496f0f5c3198e7273b401e7b63005b956c0 100644
+--- a/public/hal_camera.te
++++ b/public/hal_camera.te
+@@ -2,7 +2,13 @@
+ binder_call(hal_camera_client, hal_camera_server)
+ binder_call(hal_camera_server, hal_camera_client)
+ 
+-hal_attribute_hwservice(hal_camera, hal_camera_hwservice)
++allow hal_camera_client hal_camera_hwservice:hwservice_manager find;
++allow { hal_camera_server legacy_camera_provider } hal_camera_hwservice:hwservice_manager { add find };
++allow { hal_camera_server legacy_camera_provider } hidl_base_hwservice:hwservice_manager add;
++neverallow { domain -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager add;
++build_test_only(`
++  neverallow { domain -hal_camera_client -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager find;
++')
+ 
+ allow hal_camera device:dir r_dir_perms;
+ allow hal_camera video_device:dir r_dir_perms;

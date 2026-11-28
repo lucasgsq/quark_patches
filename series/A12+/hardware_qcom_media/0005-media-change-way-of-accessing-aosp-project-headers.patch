@@ -1,0 +1,173 @@
+From cfe448c898ee4c0cf7c98b873e789c0fd58e6675 Mon Sep 17 00:00:00 2001
+From: Manikanta Kanamarlapudi <kmanikan@codeaurora.org>
+Date: Mon, 5 Mar 2018 16:26:27 +0530
+Subject: [PATCH 5/5] media: change way of accessing aosp project headers
+
+- Remove hardcode paths of aospheaders in vendor
+  make files.
+- Add aosp header libraries to access aosp headers.
+
+CRs-Fixed: 2206443
+Change-Id: Ib2b4f1ddeb48397bbe2afdfb9ac54cc3cb3fd9ac
+Signed-off-by: fgl27 <fglfgl27@gmail.com>
+
+# Conflicts:
+#	libc2dcolorconvert/Android.mk
+#	libstagefrighthw/QComOMXMetadata.h
+
+# Conflicts:
+#	videopp/inc/omx_vdpp.h
+---
+ libc2dcolorconvert/Android.mk          | 2 +-
+ libstagefrighthw/Android.mk            | 8 ++++----
+ mm-core/Android.mk                     | 8 ++++++++
+ mm-video-v4l2/vidc/vdec/Android.mk     | 6 +-----
+ mm-video-v4l2/vidc/vdec/inc/omx_vdec.h | 2 +-
+ mm-video-v4l2/vidc/venc/Android.mk     | 9 ++++-----
+ videopp/inc/omx_vdpp.h                 | 2 +-
+ 7 files changed, 20 insertions(+), 17 deletions(-)
+
+diff --git a/libc2dcolorconvert/Android.mk b/libc2dcolorconvert/Android.mk
+index 73a53e8..c7bd5f2 100644
+--- a/libc2dcolorconvert/Android.mk
++++ b/libc2dcolorconvert/Android.mk
+@@ -5,7 +5,7 @@ include $(CLEAR_VARS)
+ LOCAL_SRC_FILES := \
+         C2DColorConverter.cpp
+ 
+-LOCAL_SHARED_LIBRARIES := libutils liblog libdl
++LOCAL_SHARED_LIBRARIES := liblog libdl
+ 
+ LOCAL_HEADER_LIBRARIES := display_headers generated_kernel_headers
+ 
+diff --git a/libstagefrighthw/Android.mk b/libstagefrighthw/Android.mk
+index 338057b..f2f6679 100644
+--- a/libstagefrighthw/Android.mk
++++ b/libstagefrighthw/Android.mk
+@@ -30,9 +30,7 @@ ifeq ($(TARGET_USES_MEDIA_EXTENSIONS),true)
+ LOCAL_CFLAGS += -DUSE_NATIVE_HANDLE_SOURCE
+ endif
+ 
+-LOCAL_C_INCLUDES:= \
+-        frameworks/native/include/media/openmax \
+-        frameworks/native/include/media/hardware
++LOCAL_C_INCLUDES := $(TARGET_OUT_HEADERS)/mm-core/omxcore/
+ 
+ LOCAL_SHARED_LIBRARIES :=       \
+         libbinder               \
+@@ -42,7 +40,9 @@ LOCAL_SHARED_LIBRARIES :=       \
+         libui                   \
+ 
+ LOCAL_HEADER_LIBRARIES := \
+-        media_plugin_headers
++        media_plugin_headers \
++        libcutils_headers \
++        libutils_headers
+ 
+ LOCAL_MODULE := libstagefrighthw
+ 
+diff --git a/mm-core/Android.mk b/mm-core/Android.mk
+index 96e4d1e..3946bfd 100644
+--- a/mm-core/Android.mk
++++ b/mm-core/Android.mk
+@@ -42,6 +42,10 @@ endif
+ 
+ LOCAL_C_INCLUDES        := $(LOCAL_PATH)/src/common
+ LOCAL_C_INCLUDES        += $(LOCAL_PATH)/inc
++
++LOCAL_HEADER_LIBRARIES := \
++        libutils_headers
++
+ LOCAL_PRELINK_MODULE    := false
+ LOCAL_MODULE            := libOmxCore
+ LOCAL_MODULE_TAGS       := optional
+@@ -69,6 +73,10 @@ include $(CLEAR_VARS)
+ 
+ LOCAL_C_INCLUDES        := $(LOCAL_PATH)/src/common
+ LOCAL_C_INCLUDES        += $(LOCAL_PATH)/inc
++
++LOCAL_HEADER_LIBRARIES := \
++        libutils_headers
++
+ LOCAL_PRELINK_MODULE    := false
+ LOCAL_MODULE            := libmm-omxcore
+ LOCAL_MODULE_TAGS       := optional
+diff --git a/mm-video-v4l2/vidc/vdec/Android.mk b/mm-video-v4l2/vidc/vdec/Android.mk
+index 41bc8c8..0661530 100644
+--- a/mm-video-v4l2/vidc/vdec/Android.mk
++++ b/mm-video-v4l2/vidc/vdec/Android.mk
+@@ -121,11 +121,6 @@ libmm-vdec-inc          += $(LOCAL_PATH)/inc
+ libmm-vdec-inc          += $(OMX_VIDEO_PATH)/vidc/common/inc
+ libmm-vdec-inc          += $(call project-path-for,qcom-media)/mm-core/inc
+ libmm-vdec-inc          += $(call project-path-for,qcom-display)/libgralloc
+-libmm-vdec-inc          += frameworks/native/include/media/openmax
+-libmm-vdec-inc          += frameworks/native/include/media/hardware
+-libmm-vdec-inc          += frameworks/native/libs/nativewindow/include/
+-libmm-vdec-inc          += frameworks/native/libs/arect/include/
+-libmm-vdec-inc          += frameworks/native/libs/nativebase/include
+ libmm-vdec-inc          += $(call project-path-for,qcom-display)/libqdutils
+ libmm-vdec-inc      += $(call project-path-for,qcom-media)/libc2dcolorconvert
+ libmm-vdec-inc      += $(call project-path-for,qcom-display)/libcopybit
+@@ -153,6 +148,7 @@ LOCAL_HEADER_LIBRARIES := \
+     display_headers \
+     generated_kernel_headers \
+     libnativebase_headers \
++    libutils_headers \
+     libhardware_headers \
+     media_plugin_headers \
+ 
+diff --git a/mm-video-v4l2/vidc/vdec/inc/omx_vdec.h b/mm-video-v4l2/vidc/vdec/inc/omx_vdec.h
+index 07cbcc7..e972131 100644
+--- a/mm-video-v4l2/vidc/vdec/inc/omx_vdec.h
++++ b/mm-video-v4l2/vidc/vdec/inc/omx_vdec.h
+@@ -66,7 +66,7 @@ static ptrdiff_t x;
+ //#else
+ #endif
+ #include <binder/MemoryHeapBase.h>
+-#include <ui/ANativeObjectBase.h>
++#include <nativebase/nativebase.h>
+ extern "C" {
+ #include <utils/Log.h>
+ }
+diff --git a/mm-video-v4l2/vidc/venc/Android.mk b/mm-video-v4l2/vidc/venc/Android.mk
+index c8b65cc..fe097b7 100644
+--- a/mm-video-v4l2/vidc/venc/Android.mk
++++ b/mm-video-v4l2/vidc/venc/Android.mk
+@@ -98,17 +98,16 @@ libmm-venc-inc      += $(OMX_VIDEO_PATH)/vidc/common/inc
+ libmm-venc-inc      += $(call project-path-for,qcom-media)/mm-core/inc
+ libmm-venc-inc      += $(call project-path-for,qcom-media)/libstagefrighthw
+ libmm-venc-inc      += $(call project-path-for,qcom-display)/libgralloc
+-libmm-venc-inc      += frameworks/native/include/media/hardware
+-libmm-venc-inc      += frameworks/native/include/media/openmax
+-libmm-venc-inc      += frameworks/native/libs/nativewindow/include/
+-libmm-venc-inc      += frameworks/native/libs/arect/include/
+-libmm-venc-inc      += frameworks/native/libs/nativebase/include
+ libmm-venc-inc      += $(call project-path-for,qcom-media)/libc2dcolorconvert
+ libmm-venc-inc      += $(call project-path-for,qcom-display)/libcopybit
+ libmm-venc-inc      += frameworks/av/include/media/stagefright
+ 
+ LOCAL_HEADER_LIBRARIES := \
+         generated_kernel_headers \
++        libnativebase_headers \
++        libcutils_headers \
++        libutils_headers \
++        libhardware_headers \
+         media_plugin_headers
+ 
+ LOCAL_MODULE                    := libOmxVenc
+diff --git a/videopp/inc/omx_vdpp.h b/videopp/inc/omx_vdpp.h
+index a566905..8e473a4 100755
+--- a/videopp/inc/omx_vdpp.h
++++ b/videopp/inc/omx_vdpp.h
+@@ -56,7 +56,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ #include <linux/msm_ion.h>
+ #endif
+ #include <binder/MemoryHeapBase.h>
+-#include <ui/ANativeObjectBase.h>
++#include <nativebase/nativebase.h>
+ extern "C"{
+ #include <utils/Log.h>
+ }
+-- 
+2.56.0.windows.4
+

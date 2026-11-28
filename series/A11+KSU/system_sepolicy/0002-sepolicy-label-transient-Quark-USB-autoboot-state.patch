@@ -1,0 +1,37 @@
+From 89fd2691d1e88fa0282af483068b988b260d3b49 Mon Sep 17 00:00:00 2001
+From: lucasgsq <lucasgsq@msn.com>
+Date: Mon, 2 Nov 2026 21:52:29 -0300
+Subject: [PATCH 2/2] sepolicy: label transient Quark USB autoboot state
+
+---
+ prebuilts/api/30.0/private/property_contexts | 4 ++++
+ private/property_contexts                    | 4 ++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/prebuilts/api/30.0/private/property_contexts b/prebuilts/api/30.0/private/property_contexts
+index a4fab1f..027931d 100644
+--- a/prebuilts/api/30.0/private/property_contexts
++++ b/prebuilts/api/30.0/private/property_contexts
+@@ -268,3 +268,7 @@ init.userspace_reboot.watchdog.timeoutmillis u:object_r:userspace_reboot_config_
+ 
+ # surfaceflinger-settable
+ graphics.display.kernel_idle_timer.enabled u:object_r:surfaceflinger_display_prop:s0 exact bool
++
++# Transient result of the read-only Quark USB boot preference reader.
++sys.quark.usb_autoboot_enabled u:object_r:exported_system_prop:s0 exact bool
++sys.quark.usb_autoboot_active u:object_r:exported_system_prop:s0 exact bool
+diff --git a/private/property_contexts b/private/property_contexts
+index a4fab1f..027931d 100644
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -268,3 +268,7 @@ init.userspace_reboot.watchdog.timeoutmillis u:object_r:userspace_reboot_config_
+ 
+ # surfaceflinger-settable
+ graphics.display.kernel_idle_timer.enabled u:object_r:surfaceflinger_display_prop:s0 exact bool
++
++# Transient result of the read-only Quark USB boot preference reader.
++sys.quark.usb_autoboot_enabled u:object_r:exported_system_prop:s0 exact bool
++sys.quark.usb_autoboot_active u:object_r:exported_system_prop:s0 exact bool
+-- 
+2.56.0.windows.4
+

@@ -1,0 +1,143 @@
+From 00f77d6c75541d923d5658c68752652097c3fca6 Mon Sep 17 00:00:00 2001
+From: lucasgsq <lucasgsq@msn.com>
+Date: Mon, 2 Nov 2026 14:33:41 -0300
+Subject: [PATCH 1/2] sepolicy: scope legacy HAL1 camera ownership without
+ isolated HAL privileges
+
+---
+ QUARK_SELINUX.md                                   | 11 +++++++++++
+ prebuilts/api/32.0/public/attributes               |  3 +++
+ prebuilts/api/32.0/public/camera_service_server.te |  1 +
+ prebuilts/api/32.0/public/cameraserver.te          |  4 ++--
+ prebuilts/api/32.0/public/hal_camera.te            |  8 +++++++-
+ public/attributes                                  |  3 +++
+ public/camera_service_server.te                    |  1 +
+ public/cameraserver.te                             |  4 ++--
+ public/hal_camera.te                               |  8 +++++++-
+ 9 files changed, 37 insertions(+), 6 deletions(-)
+ create mode 100644 QUARK_SELINUX.md
+
+diff --git a/QUARK_SELINUX.md b/QUARK_SELINUX.md
+new file mode 100644
+index 0000000..55badf7
+--- /dev/null
++++ b/QUARK_SELINUX.md
+@@ -0,0 +1,11 @@
++# Quark SELinux consolidation through stage 35
++
++Branch: A12+
++
++Android 12L/API 32 port for bring-up. Full Android 12 build and hardware validation remain pending. Preserve the existing userdebug/eng permissive boot configuration.
++
++This branch consolidates the source and camera-blob changes used by the incremental SELinux validation. Use the matching local_manifests branch to select all policy repositories together. No SELINUX_IGNORE_NEVERALLOWS bypass is required for the validated Android 11 policy. The custom legacy HAL1 camera ownership contract is not a claim of stock AOSP policy/CTS conformance.
++
++Pending investigations: thermal-engine DAC audit records, camera_prop reads and third-party diagnostic apps such as AIDA64. Normal observed temperature does not establish that every control path is validated. The integrated overlay has read-only metric access; no broad DAC capabilities were restored.
++
++The camera ownership changes preserve isolated HAL network/execute restrictions. Android 11 modifies current/API 30 public policy; Android 12 modifies current/API 32 policy and preserves older snapshots.
+diff --git a/prebuilts/api/32.0/public/attributes b/prebuilts/api/32.0/public/attributes
+index 98452d7..0a64757 100644
+--- a/prebuilts/api/32.0/public/attributes
++++ b/prebuilts/api/32.0/public/attributes
+@@ -404,3 +404,6 @@ expandattribute dmabuf_heap_device_type false;
+ 
+ # All types used for DSU metadata files.
+ attribute gsi_metadata_file_type;
++
++# Legacy HAL1 fused provider; isolated camera HAL restrictions remain unchanged.
++attribute legacy_camera_provider;
+diff --git a/prebuilts/api/32.0/public/camera_service_server.te b/prebuilts/api/32.0/public/camera_service_server.te
+index 352e1b7..1510f85 100644
+--- a/prebuilts/api/32.0/public/camera_service_server.te
++++ b/prebuilts/api/32.0/public/camera_service_server.te
+@@ -1 +1,2 @@
++add_service(camera_service_server, cameraserver_service)
+ add_hwservice(camera_service_server, fwk_camera_hwservice)
+diff --git a/prebuilts/api/32.0/public/cameraserver.te b/prebuilts/api/32.0/public/cameraserver.te
+index 7a29240..53486f6 100644
+--- a/prebuilts/api/32.0/public/cameraserver.te
++++ b/prebuilts/api/32.0/public/cameraserver.te
+@@ -18,8 +18,8 @@ allow cameraserver dmabuf_system_heap_device:chr_file r_file_perms;
+ # Talk with graphics composer fences
+ allow cameraserver hal_graphics_composer:fd use;
+ 
+-add_service(cameraserver, cameraserver_service)
+-add_hwservice(cameraserver, fwk_camera_hwservice)
++# Registration centralized in camera_service_server.te.
++# Registration centralized in camera_service_server.te.
+ 
+ allow cameraserver activity_service:service_manager find;
+ allow cameraserver appops_service:service_manager find;
+diff --git a/prebuilts/api/32.0/public/hal_camera.te b/prebuilts/api/32.0/public/hal_camera.te
+index 45fad56..fd3e649 100644
+--- a/prebuilts/api/32.0/public/hal_camera.te
++++ b/prebuilts/api/32.0/public/hal_camera.te
+@@ -2,7 +2,13 @@
+ binder_call(hal_camera_client, hal_camera_server)
+ binder_call(hal_camera_server, hal_camera_client)
+ 
+-hal_attribute_hwservice(hal_camera, hal_camera_hwservice)
++allow hal_camera_client hal_camera_hwservice:hwservice_manager find;
++allow { hal_camera_server legacy_camera_provider } hal_camera_hwservice:hwservice_manager { add find };
++allow { hal_camera_server legacy_camera_provider } hidl_base_hwservice:hwservice_manager add;
++neverallow { domain -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager add;
++build_test_only(`
++  neverallow { domain -hal_camera_client -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager find;
++')
+ 
+ allow hal_camera device:dir r_dir_perms;
+ allow hal_camera video_device:dir r_dir_perms;
+diff --git a/public/attributes b/public/attributes
+index 98452d7..0a64757 100644
+--- a/public/attributes
++++ b/public/attributes
+@@ -404,3 +404,6 @@ expandattribute dmabuf_heap_device_type false;
+ 
+ # All types used for DSU metadata files.
+ attribute gsi_metadata_file_type;
++
++# Legacy HAL1 fused provider; isolated camera HAL restrictions remain unchanged.
++attribute legacy_camera_provider;
+diff --git a/public/camera_service_server.te b/public/camera_service_server.te
+index 352e1b7..1510f85 100644
+--- a/public/camera_service_server.te
++++ b/public/camera_service_server.te
+@@ -1 +1,2 @@
++add_service(camera_service_server, cameraserver_service)
+ add_hwservice(camera_service_server, fwk_camera_hwservice)
+diff --git a/public/cameraserver.te b/public/cameraserver.te
+index 7a29240..53486f6 100644
+--- a/public/cameraserver.te
++++ b/public/cameraserver.te
+@@ -18,8 +18,8 @@ allow cameraserver dmabuf_system_heap_device:chr_file r_file_perms;
+ # Talk with graphics composer fences
+ allow cameraserver hal_graphics_composer:fd use;
+ 
+-add_service(cameraserver, cameraserver_service)
+-add_hwservice(cameraserver, fwk_camera_hwservice)
++# Registration centralized in camera_service_server.te.
++# Registration centralized in camera_service_server.te.
+ 
+ allow cameraserver activity_service:service_manager find;
+ allow cameraserver appops_service:service_manager find;
+diff --git a/public/hal_camera.te b/public/hal_camera.te
+index 45fad56..fd3e649 100644
+--- a/public/hal_camera.te
++++ b/public/hal_camera.te
+@@ -2,7 +2,13 @@
+ binder_call(hal_camera_client, hal_camera_server)
+ binder_call(hal_camera_server, hal_camera_client)
+ 
+-hal_attribute_hwservice(hal_camera, hal_camera_hwservice)
++allow hal_camera_client hal_camera_hwservice:hwservice_manager find;
++allow { hal_camera_server legacy_camera_provider } hal_camera_hwservice:hwservice_manager { add find };
++allow { hal_camera_server legacy_camera_provider } hidl_base_hwservice:hwservice_manager add;
++neverallow { domain -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager add;
++build_test_only(`
++  neverallow { domain -hal_camera_client -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager find;
++')
+ 
+ allow hal_camera device:dir r_dir_perms;
+ allow hal_camera video_device:dir r_dir_perms;
+-- 
+2.56.0.windows.4
+

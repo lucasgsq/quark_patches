@@ -1,0 +1,155 @@
+diff --git a/QUARK_SELINUX.md b/QUARK_SELINUX.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4c02f333a4a92311ce9fb71dba00a32adf9eccb
+--- /dev/null
++++ b/QUARK_SELINUX.md
+@@ -0,0 +1,11 @@
++# Quark SELinux consolidation through stage 35
++
++Branch: A11+KSU
++
++Runtime validated through stage 35 on LineageOS 18.1 user/Enforcing, including KernelSU and the overlay.
++
++This branch consolidates the source and camera-blob changes used by the incremental SELinux validation. Use the matching local_manifests branch to select all policy repositories together. No SELINUX_IGNORE_NEVERALLOWS bypass is required for the validated Android 11 policy. The custom legacy HAL1 camera ownership contract is not a claim of stock AOSP policy/CTS conformance.
++
++Pending investigations: thermal-engine DAC audit records, camera_prop reads and third-party diagnostic apps such as AIDA64. Normal observed temperature does not establish that every control path is validated. The integrated overlay has read-only metric access; no broad DAC capabilities were restored.
++
++The camera ownership changes preserve isolated HAL network/execute restrictions. Android 11 modifies current/API 30 public policy; Android 12 modifies current/API 32 policy and preserves older snapshots.
+diff --git a/prebuilts/api/30.0/private/property_contexts b/prebuilts/api/30.0/private/property_contexts
+index a4fab1f228f342ae5baa6caf709723caa4e9e2f4..027931d369c30e88b9d1818b104d312e2daf76a7 100644
+--- a/prebuilts/api/30.0/private/property_contexts
++++ b/prebuilts/api/30.0/private/property_contexts
+@@ -268,3 +268,7 @@ init.userspace_reboot.watchdog.timeoutmillis u:object_r:userspace_reboot_config_
+ 
+ # surfaceflinger-settable
+ graphics.display.kernel_idle_timer.enabled u:object_r:surfaceflinger_display_prop:s0 exact bool
++
++# Transient result of the read-only Quark USB boot preference reader.
++sys.quark.usb_autoboot_enabled u:object_r:exported_system_prop:s0 exact bool
++sys.quark.usb_autoboot_active u:object_r:exported_system_prop:s0 exact bool
+diff --git a/prebuilts/api/30.0/public/attributes b/prebuilts/api/30.0/public/attributes
+index 1efb95aaad9e5a4ef856cb2341d2c2ed8d85ab2c..f6e9e52144a56d092635f42ec7e467f867ee405a 100644
+--- a/prebuilts/api/30.0/public/attributes
++++ b/prebuilts/api/30.0/public/attributes
+@@ -357,6 +357,8 @@ hal_attribute(wifi_supplicant);
+ 
+ attribute automotive_display_service_server;
+ attribute camera_service_server;
++# Fused HAL1 provider selected only by the Lineage legacy-camera profile.
++attribute legacy_camera_provider;
+ attribute display_service_server;
+ attribute scheduler_service_server;
+ attribute sensor_service_server;
+diff --git a/prebuilts/api/30.0/public/camera_service_server.te b/prebuilts/api/30.0/public/camera_service_server.te
+index 352e1b7aafd8ec10a77610559d919a54d268aa79..0e4b0f7347fab63bf03fc6c7f9c9c740e52a24b3 100644
+--- a/prebuilts/api/30.0/public/camera_service_server.te
++++ b/prebuilts/api/30.0/public/camera_service_server.te
+@@ -1 +1,4 @@
++# Owners are selected by camera_service_server membership. Legacy HAL1
++# assigns mediaserver only when TARGET_HAS_LEGACY_CAMERA_HAL1 is enabled.
++add_service(camera_service_server, cameraserver_service)
+ add_hwservice(camera_service_server, fwk_camera_hwservice)
+diff --git a/prebuilts/api/30.0/public/cameraserver.te b/prebuilts/api/30.0/public/cameraserver.te
+index 13ef1f7384635dd0e11f5ed34f85051fbb8a25e8..390be2bcde561386454340335185f1122f6612b8 100644
+--- a/prebuilts/api/30.0/public/cameraserver.te
++++ b/prebuilts/api/30.0/public/cameraserver.te
+@@ -17,8 +17,7 @@ allow cameraserver ion_device:chr_file rw_file_perms;
+ # Talk with graphics composer fences
+ allow cameraserver hal_graphics_composer:fd use;
+ 
+-add_service(cameraserver, cameraserver_service)
+-add_hwservice(cameraserver, fwk_camera_hwservice)
++# Camera service registration is centralized in camera_service_server.te.
+ 
+ allow cameraserver activity_service:service_manager find;
+ allow cameraserver appops_service:service_manager find;
+diff --git a/prebuilts/api/30.0/public/hal_camera.te b/prebuilts/api/30.0/public/hal_camera.te
+index 77216e4a388d35411ec6197ad51b9c49d2a63bd5..96968cafb678c24c5411a77c032fb2c1b4387689 100644
+--- a/prebuilts/api/30.0/public/hal_camera.te
++++ b/prebuilts/api/30.0/public/hal_camera.te
+@@ -2,7 +2,15 @@
+ binder_call(hal_camera_client, hal_camera_server)
+ binder_call(hal_camera_server, hal_camera_client)
+ 
+-hal_attribute_hwservice(hal_camera, hal_camera_hwservice)
++# Isolated HALs and the explicitly selected fused HAL1 provider own registration.
++# The legacy role does not acquire hal_camera_server network/exec restrictions.
++allow hal_camera_client hal_camera_hwservice:hwservice_manager find;
++allow { hal_camera_server legacy_camera_provider } hal_camera_hwservice:hwservice_manager { add find };
++allow { hal_camera_server legacy_camera_provider } hidl_base_hwservice:hwservice_manager add;
++neverallow { domain -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager add;
++build_test_only(`
++  neverallow { domain -hal_camera_client -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager find;
++')
+ 
+ allow hal_camera device:dir r_dir_perms;
+ allow hal_camera video_device:dir r_dir_perms;
+diff --git a/private/property_contexts b/private/property_contexts
+index a4fab1f228f342ae5baa6caf709723caa4e9e2f4..027931d369c30e88b9d1818b104d312e2daf76a7 100644
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -268,3 +268,7 @@ init.userspace_reboot.watchdog.timeoutmillis u:object_r:userspace_reboot_config_
+ 
+ # surfaceflinger-settable
+ graphics.display.kernel_idle_timer.enabled u:object_r:surfaceflinger_display_prop:s0 exact bool
++
++# Transient result of the read-only Quark USB boot preference reader.
++sys.quark.usb_autoboot_enabled u:object_r:exported_system_prop:s0 exact bool
++sys.quark.usb_autoboot_active u:object_r:exported_system_prop:s0 exact bool
+diff --git a/public/attributes b/public/attributes
+index 1efb95aaad9e5a4ef856cb2341d2c2ed8d85ab2c..f6e9e52144a56d092635f42ec7e467f867ee405a 100644
+--- a/public/attributes
++++ b/public/attributes
+@@ -357,6 +357,8 @@ hal_attribute(wifi_supplicant);
+ 
+ attribute automotive_display_service_server;
+ attribute camera_service_server;
++# Fused HAL1 provider selected only by the Lineage legacy-camera profile.
++attribute legacy_camera_provider;
+ attribute display_service_server;
+ attribute scheduler_service_server;
+ attribute sensor_service_server;
+diff --git a/public/camera_service_server.te b/public/camera_service_server.te
+index 352e1b7aafd8ec10a77610559d919a54d268aa79..0e4b0f7347fab63bf03fc6c7f9c9c740e52a24b3 100644
+--- a/public/camera_service_server.te
++++ b/public/camera_service_server.te
+@@ -1 +1,4 @@
++# Owners are selected by camera_service_server membership. Legacy HAL1
++# assigns mediaserver only when TARGET_HAS_LEGACY_CAMERA_HAL1 is enabled.
++add_service(camera_service_server, cameraserver_service)
+ add_hwservice(camera_service_server, fwk_camera_hwservice)
+diff --git a/public/cameraserver.te b/public/cameraserver.te
+index 13ef1f7384635dd0e11f5ed34f85051fbb8a25e8..390be2bcde561386454340335185f1122f6612b8 100644
+--- a/public/cameraserver.te
++++ b/public/cameraserver.te
+@@ -17,8 +17,7 @@ allow cameraserver ion_device:chr_file rw_file_perms;
+ # Talk with graphics composer fences
+ allow cameraserver hal_graphics_composer:fd use;
+ 
+-add_service(cameraserver, cameraserver_service)
+-add_hwservice(cameraserver, fwk_camera_hwservice)
++# Camera service registration is centralized in camera_service_server.te.
+ 
+ allow cameraserver activity_service:service_manager find;
+ allow cameraserver appops_service:service_manager find;
+diff --git a/public/hal_camera.te b/public/hal_camera.te
+index 77216e4a388d35411ec6197ad51b9c49d2a63bd5..96968cafb678c24c5411a77c032fb2c1b4387689 100644
+--- a/public/hal_camera.te
++++ b/public/hal_camera.te
+@@ -2,7 +2,15 @@
+ binder_call(hal_camera_client, hal_camera_server)
+ binder_call(hal_camera_server, hal_camera_client)
+ 
+-hal_attribute_hwservice(hal_camera, hal_camera_hwservice)
++# Isolated HALs and the explicitly selected fused HAL1 provider own registration.
++# The legacy role does not acquire hal_camera_server network/exec restrictions.
++allow hal_camera_client hal_camera_hwservice:hwservice_manager find;
++allow { hal_camera_server legacy_camera_provider } hal_camera_hwservice:hwservice_manager { add find };
++allow { hal_camera_server legacy_camera_provider } hidl_base_hwservice:hwservice_manager add;
++neverallow { domain -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager add;
++build_test_only(`
++  neverallow { domain -hal_camera_client -hal_camera_server -legacy_camera_provider } hal_camera_hwservice:hwservice_manager find;
++')
+ 
+ allow hal_camera device:dir r_dir_perms;
+ allow hal_camera video_device:dir r_dir_perms;

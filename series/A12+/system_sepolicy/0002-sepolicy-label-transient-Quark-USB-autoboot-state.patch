@@ -1,0 +1,37 @@
+From 50896762c5ae083834055919e9c9652d2e2011d9 Mon Sep 17 00:00:00 2001
+From: lucasgsq <lucasgsq@msn.com>
+Date: Mon, 2 Nov 2026 21:52:34 -0300
+Subject: [PATCH 2/2] sepolicy: label transient Quark USB autoboot state
+
+---
+ prebuilts/api/32.0/private/property_contexts | 4 ++++
+ private/property_contexts                    | 4 ++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/prebuilts/api/32.0/private/property_contexts b/prebuilts/api/32.0/private/property_contexts
+index 97c06b8..0b01574 100644
+--- a/prebuilts/api/32.0/private/property_contexts
++++ b/prebuilts/api/32.0/private/property_contexts
+@@ -1230,3 +1230,7 @@ ro.bootanim.quiescent.enabled u:object_r:bootanim_config_prop:s0 exact bool
+ 
+ # dck properties
+ ro.gms.dck.eligible_wcc u:object_r:dck_prop:s0 exact int
++
++# Transient result of the read-only Quark USB boot preference reader.
++sys.quark.usb_autoboot_enabled u:object_r:exported_system_prop:s0 exact bool
++sys.quark.usb_autoboot_active u:object_r:exported_system_prop:s0 exact bool
+diff --git a/private/property_contexts b/private/property_contexts
+index 97c06b8..0b01574 100644
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -1230,3 +1230,7 @@ ro.bootanim.quiescent.enabled u:object_r:bootanim_config_prop:s0 exact bool
+ 
+ # dck properties
+ ro.gms.dck.eligible_wcc u:object_r:dck_prop:s0 exact int
++
++# Transient result of the read-only Quark USB boot preference reader.
++sys.quark.usb_autoboot_enabled u:object_r:exported_system_prop:s0 exact bool
++sys.quark.usb_autoboot_active u:object_r:exported_system_prop:s0 exact bool
+-- 
+2.56.0.windows.4
+
