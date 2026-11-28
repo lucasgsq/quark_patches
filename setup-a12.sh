@@ -1,1 +1,1 @@
-bash vendor/quark_patches/apply.sh A12+
+python3 vendor/quark_patches/apply.py A12+
