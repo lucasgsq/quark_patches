@@ -18,8 +18,6 @@ def main(variant):
         raise SystemExit("Expected A11+KSU or A12+")
     series = PACKAGE / "series" / variant
     projects = PROJECTS.copy()
-    if variant == "A11+KSU":
-        projects["hardware_lineage_interfaces"] = "hardware/lineage/interfaces"
     bases = (series / "bases.txt").read_text().splitlines()
     if len(bases) != len(projects):
         raise SystemExit("Quark patches: invalid base list")
