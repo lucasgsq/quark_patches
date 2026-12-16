@@ -1,6 +1,6 @@
 diff --git a/QUARK_SELINUX.md b/QUARK_SELINUX.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..d5f8baaca31fc2eb352efdc8cdaa27632250dfc8
+index 0000000..d5f8baa
 --- /dev/null
 +++ b/QUARK_SELINUX.md
 @@ -0,0 +1,11 @@
@@ -16,7 +16,7 @@ index 0000000000000000000000000000000000000000..d5f8baaca31fc2eb352efdc8cdaa2763
 +
 +The legacy Qualcomm policy baseline remains lineage-18.1-legacy on both branches; the A12+ device manifest intentionally uses that legacy policy tree.
 diff --git a/common/app.te b/common/app.te
-index fb464b9796f323a33d298b7d82a6c12b075d7fad..88a22025c85ae82e6c547b8b1ff70d126b6c03b0 100644
+index fb464b9..88a2202 100644
 --- a/common/app.te
 +++ b/common/app.te
 @@ -19,13 +19,13 @@ allow appdomain qti_logkit_pub_socket:dir r_dir_perms;
@@ -39,7 +39,7 @@ index fb464b9796f323a33d298b7d82a6c12b075d7fad..88a22025c85ae82e6c547b8b1ff70d12
  # Allow reading camera props
  get_prop(appdomain, camera_prop)
 diff --git a/common/bluetooth.te b/common/bluetooth.te
-index aa9f0fea09b19bed3bcdb98e1d463c957a6ec02c..029a6058f2db814dc451b1205c383dbf42d14571 100644
+index aa9f0fe..029a605 100644
 --- a/common/bluetooth.te
 +++ b/common/bluetooth.te
 @@ -1,14 +1,14 @@
@@ -62,7 +62,7 @@ index aa9f0fea09b19bed3bcdb98e1d463c957a6ec02c..029a6058f2db814dc451b1205c383dbf
  
  set_prop(bluetooth, bluetooth_prop)
 diff --git a/common/bootanim.te b/common/bootanim.te
-index d5a1feb7ee1554b9d113dc1b99395cde78a350b9..d827657468747f8a12200ace94bba95d5806e46c 100644
+index d5a1feb..d827657 100644
 --- a/common/bootanim.te
 +++ b/common/bootanim.te
 @@ -28,7 +28,7 @@
@@ -76,7 +76,7 @@ index d5a1feb7ee1554b9d113dc1b99395cde78a350b9..d827657468747f8a12200ace94bba95d
  set_prop(bootanim, qemu_gles_prop)
  userdebug_or_eng(`allow bootanim self:process execmem;')
 diff --git a/common/cameraserver.te b/common/cameraserver.te
-index 510b856ff8e03ffd8fc362794187b63beca63757..0fd8b922fe74d6c6b67f4b9cc680274ec7ed30fc 100644
+index 510b856..0fd8b92 100644
 --- a/common/cameraserver.te
 +++ b/common/cameraserver.te
 @@ -57,7 +57,7 @@ allow cameraserver system_file:dir r_dir_perms;
@@ -88,8 +88,21 @@ index 510b856ff8e03ffd8fc362794187b63beca63757..0fd8b922fe74d6c6b67f4b9cc680274e
  
  #allow cameraserver to access /dsp
  r_dir_file(cameraserver, adsprpcd_file);
+diff --git a/common/diag.te b/common/diag.te
+index ecd792f..060b109 100644
+--- a/common/diag.te
++++ b/common/diag.te
+@@ -23,7 +23,7 @@ userdebug_or_eng(`
+   }:dir create_dir_perms;
+ 
+   allow diag port:tcp_socket name_connect;
+-  allow diag self:capability { setuid net_raw sys_admin setgid dac_override };
++  allow diag self:capability { setuid net_raw sys_admin setgid };
+   allow diag self:capability2 syslog;
+   allow diag self:tcp_socket { create connect setopt};
+   wakelock_use(diag)
 diff --git a/common/domain.te b/common/domain.te
-index 08fc7cb413b606376c68429ab8f30b403354902a..cbe8da9ed10adde68a64b3f51b3412bd939ed623 100644
+index 08fc7cb..cbe8da9 100644
 --- a/common/domain.te
 +++ b/common/domain.te
 @@ -1,16 +1,16 @@
@@ -125,7 +138,7 @@ index 08fc7cb413b606376c68429ab8f30b403354902a..cbe8da9ed10adde68a64b3f51b3412bd
  allow domain qti_debugfs:dir search;
  allow domain kgsl_debugfs:dir search;
 diff --git a/common/dpmd.te b/common/dpmd.te
-index b870fcaefe89b20e85b913cb3d9bf89aa3cbfa26..a8d2fa32ad649b79f317d7afd77ab69e03053c20 100644
+index b870fca..a8d2fa3 100644
 --- a/common/dpmd.te
 +++ b/common/dpmd.te
 @@ -14,7 +14,7 @@
@@ -138,7 +151,7 @@ index b870fcaefe89b20e85b913cb3d9bf89aa3cbfa26..a8d2fa32ad649b79f317d7afd77ab69e
  allow dpmd sysfs_wake_lock:file rw_file_perms;
  
 diff --git a/common/file.te b/common/file.te
-index ce308010fdd631ab201ac3356e0956516421928b..baeea6785a52c8c14ea0c2bc157d8d62aed168a2 100644
+index ce30801..baeea67 100644
 --- a/common/file.te
 +++ b/common/file.te
 @@ -12,7 +12,7 @@ type pps_socket, file_type;
@@ -326,7 +339,7 @@ index ce308010fdd631ab201ac3356e0956516421928b..baeea6785a52c8c14ea0c2bc157d8d62
  type sysfs_fm, sysfs_type, fs_type;
  
 diff --git a/common/file_contexts b/common/file_contexts
-index d589bb8c9a940f9ba155b4380dd401e6268457a6..ea698c709e7c693ff4bd9da5d2e057f0aef45371 100644
+index d589bb8..ea698c7 100644
 --- a/common/file_contexts
 +++ b/common/file_contexts
 @@ -514,23 +514,23 @@
@@ -402,7 +415,7 @@ index d589bb8c9a940f9ba155b4380dd401e6268457a6..ea698c709e7c693ff4bd9da5d2e057f0
  
  /(vendor|system/vendor)/bin/grep                                    u:object_r:vendor_toolbox_exec:s0
 diff --git a/common/hal_bluetooth_qti.te b/common/hal_bluetooth_qti.te
-index 91792ae54fabbf8bccd09050484cab054372838f..4d3da5d7d049414e108be7e84a8542ac8b88e320 100644
+index 91792ae..4d3da5d 100644
 --- a/common/hal_bluetooth_qti.te
 +++ b/common/hal_bluetooth_qti.te
 @@ -70,7 +70,9 @@ allow hal_bluetooth_qti qti_debugfs:file rw_file_perms;
@@ -417,7 +430,7 @@ index 91792ae54fabbf8bccd09050484cab054372838f..4d3da5d7d049414e108be7e84a8542ac
  #FM IPC with BT/FM hal daemon
  binder_call(system_app, hal_bluetooth);
 diff --git a/common/hal_graphics_composer.te b/common/hal_graphics_composer.te
-index fc1b0f7bd0ff4635923026a9cd80c8415591a213..4066ae703c5c2ab80ff9bdc8a4604d3228e967f2 100644
+index fc1b0f7..4066ae7 100644
 --- a/common/hal_graphics_composer.te
 +++ b/common/hal_graphics_composer.te
 @@ -33,7 +33,7 @@
@@ -430,7 +443,7 @@ index fc1b0f7bd0ff4635923026a9cd80c8415591a213..4066ae703c5c2ab80ff9bdc8a4604d32
  allow hal_graphics_composer sysfs_graphics:dir r_dir_perms;
  allow hal_graphics_composer sysfs_graphics:file rw_file_perms;
 diff --git a/common/hal_iop_default.te b/common/hal_iop_default.te
-index 4176a824b1d17ce0b355cb5e1803791e3f4b4879..36d4813944dc113bb0f8c008ab940635ee756976 100644
+index 4176a82..36d4813 100644
 --- a/common/hal_iop_default.te
 +++ b/common/hal_iop_default.te
 @@ -45,9 +45,8 @@ allow hal_iop_default proc:file rw_file_perms;
@@ -455,7 +468,7 @@ index 4176a824b1d17ce0b355cb5e1803791e3f4b4879..36d4813944dc113bb0f8c008ab940635
 -};
 +# Use resource ownership/groups instead of broad DAC bypass.
 diff --git a/common/hal_perf_default.te b/common/hal_perf_default.te
-index aad029b5a1b4ae8b5f89b1c87c2ce1dacb2e7550..06577e7d1a75a6abf5cf42da5f91406d9fd67f01 100644
+index aad029b..06577e7 100644
 --- a/common/hal_perf_default.te
 +++ b/common/hal_perf_default.te
 @@ -39,7 +39,7 @@ binder_call(hal_perf_client, hal_perf_server)
@@ -508,7 +521,7 @@ index aad029b5a1b4ae8b5f89b1c87c2ce1dacb2e7550..06577e7d1a75a6abf5cf42da5f91406d
      sysfs_mmc_host
      sysfs_scsi_host
 diff --git a/common/init.te b/common/init.te
-index 9863e9a8cf6d1fda49e85dc256ae54588da8e815..dea734208e3b09b76d1e1cf5dc5cf5cb56d8c362 100644
+index 9863e9a..dea7342 100644
 --- a/common/init.te
 +++ b/common/init.te
 @@ -58,7 +58,7 @@ allow init {
@@ -521,7 +534,7 @@ index 9863e9a8cf6d1fda49e85dc256ae54588da8e815..dea734208e3b09b76d1e1cf5dc5cf5cb
  # Allow init to bind mount loader config for media swcodec
  allow init system_file:file mounton;
 diff --git a/common/init_shell.te b/common/init_shell.te
-index 45d0627f701c3671fdee475f44fb97f73f6875c6..6721bf91a0d01e66bb810f1e2b100d40722ab0c2 100644
+index 45d0627..6721bf9 100644
 --- a/common/init_shell.te
 +++ b/common/init_shell.te
 @@ -41,8 +41,8 @@ allow qti_init_shell fm_data_file: file create_file_perms;
@@ -571,7 +584,7 @@ index 45d0627f701c3671fdee475f44fb97f73f6875c6..6721bf91a0d01e66bb810f1e2b100d40
 -allow qti_init_shell cgroup:file { create_file_perms };
 +allow qti_init_shell cgroup:file { rename setattr unlink rw_file_perms };
 diff --git a/common/ipacm.te b/common/ipacm.te
-index 7e9bb2b8f0207ebe75ca553d22b1c3bc0911d32f..b957d09bf6d9229e12948b8b115be8753c7b4753 100644
+index 7e9bb2b..b957d09 100644
 --- a/common/ipacm.te
 +++ b/common/ipacm.te
 @@ -37,7 +37,7 @@ allow ipacm ipa_vendor_data_file:file create_file_perms;
@@ -584,7 +597,7 @@ index 7e9bb2b8f0207ebe75ca553d22b1c3bc0911d32f..b957d09bf6d9229e12948b8b115be875
  get_prop(ipacm, hwservicemanager_prop)
  binder_call(ipacm, system_server)
 diff --git a/common/location.te b/common/location.te
-index 68bd8da0810f6b661d33de1f08979049bcb5d86d..ddb15837cd6fd531a19ed4d3b13c46da3a045984 100644
+index 68bd8da..ddb1583 100644
 --- a/common/location.te
 +++ b/common/location.te
 @@ -84,7 +84,7 @@ allow location self:socket ioctl;
@@ -597,7 +610,7 @@ index 68bd8da0810f6b661d33de1f08979049bcb5d86d..ddb15837cd6fd531a19ed4d3b13c46da
  allowxperm location self:udp_socket ioctl priv_sock_ioctls;
  
 diff --git a/common/mediacodec.te b/common/mediacodec.te
-index 29f19ce2ba7bec702dde8b2ea30601bbc3329225..a3085ba3db617e33a81e343c87052bf6dfb12c20 100644
+index 29f19ce..a3085ba 100644
 --- a/common/mediacodec.te
 +++ b/common/mediacodec.te
 @@ -73,7 +73,7 @@ allow mediacodec media_data_file:file create_file_perms;
@@ -610,7 +623,7 @@ index 29f19ce2ba7bec702dde8b2ea30601bbc3329225..a3085ba3db617e33a81e343c87052bf6
  hwbinder_use(mediacodec);
  hal_client_domain(mediacodec, hal_vpp)
 diff --git a/common/mmi.te b/common/mmi.te
-index 9cc2021dff68be41e88c78cbce7f67d78cbf854c..a9d9bc91d5e68983aff0fc5000b4fef1e102fde7 100644
+index 9cc2021..a9d9bc9 100644
 --- a/common/mmi.te
 +++ b/common/mmi.te
 @@ -9,7 +9,7 @@ init_daemon_domain(mmi)
@@ -623,7 +636,7 @@ index 9cc2021dff68be41e88c78cbce7f67d78cbf854c..a9d9bc91d5e68983aff0fc5000b4fef1
  
  #For various devices
 diff --git a/common/mpdecision.te b/common/mpdecision.te
-index 26ec07e2abb82436c61d4c220e88fda9afeb5837..f3b8efa492741756127e7fdd14ee497624c1ea05 100644
+index 26ec07e..f3b8efa 100644
 --- a/common/mpdecision.te
 +++ b/common/mpdecision.te
 @@ -27,7 +27,7 @@ allow mpdecision sysfs_thermal:file write;
@@ -636,7 +649,7 @@ index 26ec07e2abb82436c61d4c220e88fda9afeb5837..f3b8efa492741756127e7fdd14ee4976
  allow mpdecision mpctl_socket:sock_file create_file_perms;
  
 diff --git a/common/msm_irqbalanced.te b/common/msm_irqbalanced.te
-index 4fed68392a10c1212c211b110e587e17b5b89c6b..660abdafc86b41e36645d27819cb3c6fa551a033 100644
+index 4fed683..660abda 100644
 --- a/common/msm_irqbalanced.te
 +++ b/common/msm_irqbalanced.te
 @@ -5,7 +5,7 @@ init_daemon_domain(msm_irqbalanced)
@@ -649,7 +662,7 @@ index 4fed68392a10c1212c211b110e587e17b5b89c6b..660abdafc86b41e36645d27819cb3c6f
  
  # access smp_affinity
 diff --git a/common/netmgrd.te b/common/netmgrd.te
-index 2cb95076919663233e2cb5705e451f98b4257256..d7bd1366767e3f9b055972920e455ff29ea47f72 100644
+index 2cb9507..d7bd136 100644
 --- a/common/netmgrd.te
 +++ b/common/netmgrd.te
 @@ -98,5 +98,5 @@ binder_use(netmgrd)
@@ -661,7 +674,7 @@ index 2cb95076919663233e2cb5705e451f98b4257256..d7bd1366767e3f9b055972920e455ff2
 +# Network service operations use the authorized framework/wrapper path.
 +# Network service operations use the authorized framework/wrapper path.
 diff --git a/common/port-bridge.te b/common/port-bridge.te
-index 5273dcc26476def207380185f8f3de8cc929b747..69f36fa70e52f7b321cc115fae7b4cb370f85fa0 100644
+index 5273dcc..69f36fa 100644
 --- a/common/port-bridge.te
 +++ b/common/port-bridge.te
 @@ -12,7 +12,7 @@ userdebug_or_eng(`
@@ -674,7 +687,7 @@ index 5273dcc26476def207380185f8f3de8cc929b747..69f36fa70e52f7b321cc115fae7b4cb3
  allow port-bridge {
      # Allow operations on mhi transport
 diff --git a/common/qcomsysd.te b/common/qcomsysd.te
-index 6439106ff493d7cd5aa5e19fdcd6b7be22b66963..829f5fbcf114904e88a4e4ce5dc2124f4fb40a3e 100644
+index 6439106..829f5fb 100644
 --- a/common/qcomsysd.te
 +++ b/common/qcomsysd.te
 @@ -18,7 +18,7 @@ allow qcomsysd {
@@ -687,7 +700,7 @@ index 6439106ff493d7cd5aa5e19fdcd6b7be22b66963..829f5fbcf114904e88a4e4ce5dc2124f
  #allow qcomsysd access boot mode switch
  set_prop(qcomsysd, boot_mode_prop)
 diff --git a/common/qlogd.te b/common/qlogd.te
-index 157ab485e333bea0d94afd927aaaa89ffbf97ad0..0850d05a595fa1c1c1813f9f6eef10c1b30ef637 100644
+index 157ab48..0850d05 100644
 --- a/common/qlogd.te
 +++ b/common/qlogd.te
 @@ -12,8 +12,8 @@ allow qlogd smem_log_device:chr_file rw_file_perms;
@@ -702,7 +715,7 @@ index 157ab485e333bea0d94afd927aaaa89ffbf97ad0..0850d05a595fa1c1c1813f9f6eef10c1
      net_raw
      net_admin
 diff --git a/common/qmuxd.te b/common/qmuxd.te
-index 091307522a5b560656e00d5b64e04fd17c9397ab..2aff6c651224c4556a9af6f27275a3e49a346e0c 100644
+index 0913075..2aff6c6 100644
 --- a/common/qmuxd.te
 +++ b/common/qmuxd.te
 @@ -37,7 +37,7 @@ allow qmuxd {
@@ -716,7 +729,7 @@ index 091307522a5b560656e00d5b64e04fd17c9397ab..2aff6c651224c4556a9af6f27275a3e4
  wakelock_use(qmuxd)
 diff --git a/common/quark_core_data.te b/common/quark_core_data.te
 new file mode 100644
-index 0000000000000000000000000000000000000000..e9b9c826d1f3e34d643b28ece04509c23d52a774
+index 0000000..e9b9c82
 --- /dev/null
 +++ b/common/quark_core_data.te
 @@ -0,0 +1,80 @@
@@ -802,7 +815,7 @@ index 0000000000000000000000000000000000000000..e9b9c826d1f3e34d643b28ece04509c2
 +type_transition mm-qcamerad quark_core_camera_socket:sock_file quark_core_camera_socket;
 diff --git a/common/quark_core_rfs.te b/common/quark_core_rfs.te
 new file mode 100644
-index 0000000000000000000000000000000000000000..be83816719d478231f5556e9f8ec7b0e210d0cd4
+index 0000000..be83816
 --- /dev/null
 +++ b/common/quark_core_rfs.te
 @@ -0,0 +1,13 @@
@@ -821,7 +834,7 @@ index 0000000000000000000000000000000000000000..be83816719d478231f5556e9f8ec7b0e
 +neverallow { domain -rfs_access -kernel -recovery -init -vendor_init userdebug_or_eng(`-su') -qti_init_shell } quark_core_rfs_file:file create_file_perms;
 diff --git a/common/quark_split_data.te b/common/quark_split_data.te
 new file mode 100644
-index 0000000000000000000000000000000000000000..cd7b785f5e08a8888716f3391ad3f461d11b0818
+index 0000000..cd7b785
 --- /dev/null
 +++ b/common/quark_split_data.te
 @@ -0,0 +1,36 @@
@@ -862,7 +875,7 @@ index 0000000000000000000000000000000000000000..cd7b785f5e08a8888716f3391ad3f461
 +allow system_server quark_vendor_cnd_data_file:dir { add_name getattr ioctl lock open read remove_name search watch watch_reads write };
 +allow system_server quark_vendor_cnd_data_file:file { append create getattr ioctl lock map open read rename setattr unlink watch watch_reads write };
 diff --git a/common/recovery.te b/common/recovery.te
-index 4a5bc2f873191444df9f54fc73af2549530dfe55..40d8db62af3c8c44be217311e815517e3d54d1d0 100644
+index 4a5bc2f..40d8db6 100644
 --- a/common/recovery.te
 +++ b/common/recovery.te
 @@ -11,8 +11,8 @@ recovery_only(`
@@ -877,7 +890,7 @@ index 4a5bc2f873191444df9f54fc73af2549530dfe55..40d8db62af3c8c44be217311e815517e
      allow recovery qce_device:chr_file rw_file_perms;
      allow recovery tee_device:chr_file rw_file_perms;
 diff --git a/common/rfs_access.te b/common/rfs_access.te
-index 46b224d46ad6bda24ad2d7caf1b7741cbc618d02..f4fd16841af0d908afecba0fd78212cc11a7d76a 100644
+index 46b224d..f4fd168 100644
 --- a/common/rfs_access.te
 +++ b/common/rfs_access.te
 @@ -4,8 +4,8 @@ type rfs_access_exec, exec_type, vendor_file_type, file_type;
@@ -907,7 +920,7 @@ index 46b224d46ad6bda24ad2d7caf1b7741cbc618d02..f4fd16841af0d908afecba0fd78212cc
 +neverallow { domain -rfs_access -kernel -recovery -init -vendor_init userdebug_or_eng(`-su') -qti_init_shell } rfs_file:dir create_dir_perms;
 +neverallow { domain -rfs_access -kernel -recovery -init -vendor_init userdebug_or_eng(`-su') -qti_init_shell } rfs_file:file create_file_perms;
 diff --git a/common/sensors.te b/common/sensors.te
-index 7cce138718e063efad3adad2725fb6565c35ca87..5485562c0ed762a76f2d347cb14838a93de12110 100644
+index 7cce138..5485562 100644
 --- a/common/sensors.te
 +++ b/common/sensors.te
 @@ -12,8 +12,8 @@ allow sensors self:capability {
@@ -922,7 +935,7 @@ index 7cce138718e063efad3adad2725fb6565c35ca87..5485562c0ed762a76f2d347cb14838a9
  };
  
 diff --git a/common/surfaceflinger.te b/common/surfaceflinger.te
-index e4ade6cd3bf26a013127601a39a63ab38563409a..d638e8473a35be91f46c8a9e64215610760e25e3 100644
+index e4ade6c..d638e84 100644
 --- a/common/surfaceflinger.te
 +++ b/common/surfaceflinger.te
 @@ -40,10 +40,8 @@ userdebug_or_eng(`
@@ -938,8 +951,23 @@ index e4ade6cd3bf26a013127601a39a63ab38563409a..d638e8473a35be91f46c8a9e64215610
  
  #set qemu.gles prop
  set_prop(surfaceflinger, qemu_gles_prop)
+diff --git a/common/system_app.te b/common/system_app.te
+old mode 100755
+new mode 100644
+index 33c8f41..e932533
+--- a/common/system_app.te
++++ b/common/system_app.te
+@@ -59,7 +59,7 @@ userdebug_or_eng(`
+   allow system_app ssr_ramdump_data_file:file r_file_perms;
+ 
+   # allow system app to read crash_prop
+-  allow system_app crash_prop:file r_file_perms;
++  get_prop(system_app, crash_prop)
+ ')
+ 
+ allow system_app cnd_data_file:dir w_dir_perms;
 diff --git a/common/system_server.te b/common/system_server.te
-index 0d9595a75bb65585dede5c6cf4c148721680fd27..82c70dcda4d127c77b331c0e43c968e43aafb7ea 100644
+index 0d9595a..82c70dc 100644
 --- a/common/system_server.te
 +++ b/common/system_server.te
 @@ -163,12 +163,12 @@ allow system_server sysfs_graphics:file rw_file_perms;
@@ -961,7 +989,7 @@ index 0d9595a75bb65585dede5c6cf4c148721680fd27..82c70dcda4d127c77b331c0e43c968e4
  
  get_prop(system_server, vendor_mpctl_prop)
 diff --git a/common/thermal-engine.te b/common/thermal-engine.te
-index ed97a3fb90b3c0d68f46531c61e0bb7b9f930489..9d68062447774807ad6b02724f92112ef08933a2 100644
+index ed97a3f..9d68062 100644
 --- a/common/thermal-engine.te
 +++ b/common/thermal-engine.te
 @@ -12,8 +12,8 @@ allow thermal-engine sysfs_devices_system_cpu:file rw_file_perms;
@@ -975,8 +1003,19 @@ index ed97a3fb90b3c0d68f46531c61e0bb7b9f930489..9d68062447774807ad6b02724f92112e
      fsetid
      sys_boot
  };
+diff --git a/common/touchfusion.te b/common/touchfusion.te
+index eb34e3e..3d96879 100644
+--- a/common/touchfusion.te
++++ b/common/touchfusion.te
+@@ -45,5 +45,5 @@ allow touchfusion graphics_device:chr_file rw_file_perms;
+ allow touchfusion self:capability { setgid setuid };
+ 
+ userdebug_or_eng(`
+-allow touchfusion self:capability { sys_nice net_admin dac_override dac_read_search };
++allow touchfusion self:capability { sys_nice net_admin };
+ ')
 diff --git a/common/usb_uicc_daemon.te b/common/usb_uicc_daemon.te
-index 1942ee2da927fd363615c02e4669ae32b8459292..791b0e5ed6e4eb5ae36faa2d4a1a5b756f670fd2 100644
+index 1942ee2..791b0e5 100644
 --- a/common/usb_uicc_daemon.te
 +++ b/common/usb_uicc_daemon.te
 @@ -8,5 +8,5 @@ init_daemon_domain(usb_uicc_daemon)
@@ -987,7 +1026,7 @@ index 1942ee2da927fd363615c02e4669ae32b8459292..791b0e5ed6e4eb5ae36faa2d4a1a5b75
 +allow usb_uicc_daemon sysfs_usb_uicc:dir r_dir_perms;
  set_prop(usb_uicc_daemon, uicc_prop)
 diff --git a/common/zygote.te b/common/zygote.te
-index ad02d7777025a9541ba3b05834984bc14e732bc4..b4108cc733f4fb689f81826d284ac0be240ff27c 100644
+index ad02d77..b4108cc 100644
 --- a/common/zygote.te
 +++ b/common/zygote.te
 @@ -25,7 +25,7 @@
@@ -1000,7 +1039,7 @@ index ad02d7777025a9541ba3b05834984bc14e732bc4..b4108cc733f4fb689f81826d284ac0be
  #set_prop(zygote, bluetooth_prop)
  set_prop(zygote, ppd_prop)
 diff --git a/legacy-common/bluetooth_loader.te b/legacy-common/bluetooth_loader.te
-index 63a26c263a7be6243b10cc787e10fc1b590dc6e4..92b77504fc1b8d2c90934622f55e3a166a7f3e27 100644
+index 63a26c2..92b7750 100644
 --- a/legacy-common/bluetooth_loader.te
 +++ b/legacy-common/bluetooth_loader.te
 @@ -1,5 +1,5 @@
@@ -1011,7 +1050,7 @@ index 63a26c263a7be6243b10cc787e10fc1b590dc6e4..92b77504fc1b8d2c90934622f55e3a16
  # Started by init
  init_daemon_domain(bluetooth_loader)
 diff --git a/legacy-common/file_contexts b/legacy-common/file_contexts
-index dac8c84d3d7b6e1438cb8bdb902233619b681a51..1258906c916b9a842d83dbf357c1576691ee46ec 100644
+index dac8c84..1258906 100644
 --- a/legacy-common/file_contexts
 +++ b/legacy-common/file_contexts
 @@ -2,12 +2,12 @@
@@ -1041,7 +1080,7 @@ index dac8c84d3d7b6e1438cb8bdb902233619b681a51..1258906c916b9a842d83dbf357c15766
  # Bluetooth
  /(vendor|system/vendor)/bin/hci_qcomm_init                                    u:object_r:bluetooth_loader_exec:s0
 diff --git a/legacy-common/fm_app.te b/legacy-common/fm_app.te
-index 50ed1c0ade1347b970df6e7644ce0c9d54736e8e..58bc0c0f4fa198fde053f77bda63ea79f28be455 100644
+index 50ed1c0..58bc0c0 100644
 --- a/legacy-common/fm_app.te
 +++ b/legacy-common/fm_app.te
 @@ -3,7 +3,7 @@ allow vendor_fm_app init:sock_file { read getattr write };
@@ -1054,7 +1093,7 @@ index 50ed1c0ade1347b970df6e7644ce0c9d54736e8e..58bc0c0f4fa198fde053f77bda63ea79
  get_prop(vendor_fm_app, fm_prop)
  set_prop(vendor_fm_app, fm_prop)
 diff --git a/legacy-common/mm-qcamerad.te b/legacy-common/mm-qcamerad.te
-index c637c55eafbf9adb4f6ff9c72a758c665c0e6a3e..03fe5479db8d8358e064f3276c5aa8ef9f892d79 100644
+index c637c55..03fe547 100644
 --- a/legacy-common/mm-qcamerad.te
 +++ b/legacy-common/mm-qcamerad.te
 @@ -1,18 +1,15 @@
@@ -1081,7 +1120,7 @@ index c637c55eafbf9adb4f6ff9c72a758c665c0e6a3e..03fe5479db8d8358e064f3276c5aa8ef
  
  r_dir_file(mm-qcamerad, sysfs_graphics)
 diff --git a/private/app.te b/private/app.te
-index 11888bff6935b3b2a0c080d88138445accef98dd..bb06db182712136cb2780735e693bf264ac651ba 100644
+index 11888bf..bb06db1 100644
 --- a/private/app.te
 +++ b/private/app.te
 @@ -25,6 +25,6 @@
@@ -1093,7 +1132,7 @@ index 11888bff6935b3b2a0c080d88138445accef98dd..bb06db182712136cb2780735e693bf26
  
  unix_socket_send(appdomain, seempdw, seempd)
 diff --git a/private/bt_logger.te b/private/bt_logger.te
-index 406c02c6d65eb6a03506e05afd879b44b8b9ef94..a75df05da4df8c79e0861e6361a101123e89a834 100644
+index 406c02c..a75df05 100644
 --- a/private/bt_logger.te
 +++ b/private/bt_logger.te
 @@ -26,7 +26,7 @@
@@ -1106,7 +1145,7 @@ index 406c02c6d65eb6a03506e05afd879b44b8b9ef94..a75df05da4df8c79e0861e6361a10112
  typeattribute bt_logger coredomain;
  
 diff --git a/private/dataservice_app.te b/private/dataservice_app.te
-index 99588b41ddb03b9349e085130abe9bc60a3a5527..a039c9c5bf79cff5b28d55493e56612baf3fe26a 100644
+index 99588b4..a039c9c 100644
 --- a/private/dataservice_app.te
 +++ b/private/dataservice_app.te
 @@ -50,8 +50,8 @@ allow dataservice_app dpmd_data_file:file create_file_perms;
@@ -1121,7 +1160,7 @@ index 99588b41ddb03b9349e085130abe9bc60a3a5527..a039c9c5bf79cff5b28d55493e56612b
  allow dataservice_app self:socket create_socket_perms;
  allowxperm dataservice_app self:socket ioctl msm_sock_ipc_ioctls_system;
 diff --git a/private/dpmd.te b/private/dpmd.te
-index 6b17e94fddc7e33dd4aa9053f3bb45fabf9fa1f8..f63a55c6cb6c6c6a70fa2ab2112096455a761c43 100644
+index 6b17e94..f63a55c 100644
 --- a/private/dpmd.te
 +++ b/private/dpmd.te
 @@ -28,7 +28,7 @@
@@ -1134,7 +1173,7 @@ index 6b17e94fddc7e33dd4aa9053f3bb45fabf9fa1f8..f63a55c6cb6c6c6a70fa2ab211209645
  init_daemon_domain(dpmd)
  
 diff --git a/private/dun-server.te b/private/dun-server.te
-index 28b3859fe0a211d33119e81f1af36ad6d39c8921..561a761380568a9d4005aae58ac462fab65dcfeb 100644
+index 28b3859..561a761 100644
 --- a/private/dun-server.te
 +++ b/private/dun-server.te
 @@ -25,7 +25,7 @@
@@ -1147,7 +1186,7 @@ index 28b3859fe0a211d33119e81f1af36ad6d39c8921..561a761380568a9d4005aae58ac462fa
  typeattribute dun-server coredomain;
  
 diff --git a/private/qti-testscripts.te b/private/qti-testscripts.te
-index f200663604a02a5051ce3e583797c7f87a008af5..1b505c93abebe75dc5e8e8719ab932843ca4aeb8 100644
+index f200663..1a716bf 100644
 --- a/private/qti-testscripts.te
 +++ b/private/qti-testscripts.te
 @@ -27,7 +27,7 @@
@@ -1159,8 +1198,25 @@ index f200663604a02a5051ce3e583797c7f87a008af5..1b505c93abebe75dc5e8e8719ab93284
  
  userdebug_or_eng(`
    typeattribute  qti-testscripts coredomain;
+@@ -73,14 +73,13 @@ userdebug_or_eng(`
+   #Added below rule in same file to keep all debug policies
+   #under one common file.
+ 
+-  # All domains can read proc enrty of qti-testscripts
+-  r_dir_file(domain, qti-testscripts)
++  # Keep the test service's proc files private.
+   r_dir_file(qti-testscripts, domain)
+   
+ # allow adbd qti-testscripts:process dyntransition;
+   #allow { domain -mediaextractor -mediacodec } qti-testscripts:unix_stream_socket connectto;
+   allow domain qti-testscripts:fd use;
+-  allow { domain -mediaextractor -hal_omx_server -hal_configstore_server } qti-testscripts:unix_stream_socket { getattr getopt read write shutdown };
++  allow { platform_app system_app } qti-testscripts:unix_stream_socket { getattr getopt read write shutdown };
+ #  binder_call({ domain -init -netd }, qti-testscripts)
+   allow domain qti-testscripts:fifo_file { write getattr };
+   allow domain qti-testscripts:process sigchld;
 diff --git a/private/qvrd.te b/private/qvrd.te
-index 4bf46f8554484bd5fbeb72ec9b3611f685ca27cf..7b0039f6cb13d9062d2618338aa6388cb8cd2604 100644
+index 4bf46f8..7b0039f 100644
 --- a/private/qvrd.te
 +++ b/private/qvrd.te
 @@ -27,7 +27,7 @@
@@ -1173,7 +1229,7 @@ index 4bf46f8554484bd5fbeb72ec9b3611f685ca27cf..7b0039f6cb13d9062d2618338aa6388c
  
  #
 diff --git a/private/seapp_contexts b/private/seapp_contexts
-index ae0780f200c310ab50ef6157b7162775d8483c4c..544931c24a3505444729fcfce6caae9bed1ae9e0 100644
+index ae0780f..544931c 100644
 --- a/private/seapp_contexts
 +++ b/private/seapp_contexts
 @@ -1,4 +1,6 @@
@@ -1184,7 +1240,7 @@ index ae0780f200c310ab50ef6157b7162775d8483c4c..544931c24a3505444729fcfce6caae9b
  
  # AtFwd and FastDormancy apps
 diff --git a/private/seempd.te b/private/seempd.te
-index c39cd7b9202b2b845e6c23977faa837f3869779a..3d06d031591d9533ab323959bca921334b7b7620 100644
+index c39cd7b..3d06d03 100644
 --- a/private/seempd.te
 +++ b/private/seempd.te
 @@ -26,7 +26,7 @@
@@ -1197,7 +1253,7 @@ index c39cd7b9202b2b845e6c23977faa837f3869779a..3d06d031591d9533ab323959bca92133
  init_daemon_domain(seempd)
  
 diff --git a/private/smcinvoked.te b/private/smcinvoked.te
-index c08371ca10180e5790ed0c2ea388e8cd44894193..63256499fccf1d46a84f3d9a78b8c8788306598c 100644
+index c08371c..6325649 100644
 --- a/private/smcinvoked.te
 +++ b/private/smcinvoked.te
 @@ -26,7 +26,7 @@
@@ -1210,7 +1266,7 @@ index c08371ca10180e5790ed0c2ea388e8cd44894193..63256499fccf1d46a84f3d9a78b8c878
  init_daemon_domain(smcinvoke_daemon)
  
 diff --git a/public/mmi_sys.te b/public/mmi_sys.te
-index 7770fa215f7c5f049b6f9c15e8d56e4028cbc032..21fa5796f82fe9c45c87f297ef5ee9dce006345f 100644
+index 7770fa2..21fa579 100644
 --- a/public/mmi_sys.te
 +++ b/public/mmi_sys.te
 @@ -27,5 +27,5 @@
@@ -1221,7 +1277,7 @@ index 7770fa215f7c5f049b6f9c15e8d56e4028cbc032..21fa5796f82fe9c45c87f297ef5ee9dc
 +type mmi_sys_exec, exec_type, file_type, system_file_type;
  
 diff --git a/public/wfdservice.te b/public/wfdservice.te
-index f954f9cf532e6cdb4e9560ae35911643e090d075..98a60019fd993ec019300d580cccc9d3291e5eb5 100644
+index f954f9c..98a6001 100644
 --- a/public/wfdservice.te
 +++ b/public/wfdservice.te
 @@ -26,4 +26,4 @@

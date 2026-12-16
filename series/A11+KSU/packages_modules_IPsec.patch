@@ -1,0 +1,230 @@
+diff --git a/src/java/com/android/internal/net/eap/statemachine/EapSimAkaMethodStateMachine.java b/src/java/com/android/internal/net/eap/statemachine/EapSimAkaMethodStateMachine.java
+index a0ab2cd..0955082 100644
+--- a/src/java/com/android/internal/net/eap/statemachine/EapSimAkaMethodStateMachine.java
++++ b/src/java/com/android/internal/net/eap/statemachine/EapSimAkaMethodStateMachine.java
+@@ -200,6 +200,13 @@ public abstract class EapSimAkaMethodStateMachine extends EapMethodStateMachine
+                         authType,
+                         base64Challenge);
+ 
++        if (base64Response == null && authType == TelephonyManager.AUTHTYPE_EAP_AKA
++                && mEapUiccConfig.apptype == TelephonyManager.APPTYPE_USIM
++                && Boolean.getBoolean("quark.ike.uim_fallback")) {
++            byte[] result = tryQuarkUimAka(formattedChallenge);
++            android.util.Log.i("QuarkEapUim", "QUARK_EAP_UIM_FALLBACK_RESULT=" + (result == null ? 0 : 1));
++            if (result != null) return result;
++        }
+         if (base64Response == null) {
+             String msg = "UICC authentication failed. Input: " + LOG.pii(formattedChallenge);
+             LOG.e(tag, msg);
+@@ -209,6 +216,74 @@ public abstract class EapSimAkaMethodStateMachine extends EapMethodStateMachine
+         return Base64.decode(base64Response, Base64.DEFAULT);
+     }
+ 
++    private static byte[] tryQuarkUimAka(byte[] challenge) {
++        if (challenge.length != 34 || challenge[0] != 16 || challenge[17] != 16) {
++            return null;
++        }
++
++        Process process = null;
++        final byte[] buffer = new byte[65];
++        java.util.concurrent.FutureTask<Integer> reader = null;
++        try {
++            ProcessBuilder builder =
++                    new ProcessBuilder("/vendor/bin/quark_ims_uim_aka", "--live-aka");
++            builder.environment().put("LD_LIBRARY_PATH", "/vendor/lib:/system/lib");
++            builder.redirectError(new java.io.File("/dev/null"));
++            process = builder.start();
++            final java.io.InputStream input = process.getInputStream();
++            reader = new java.util.concurrent.FutureTask<>(() -> {
++                int size = 0;
++                while (size < buffer.length) {
++                    int count = input.read(buffer, size, buffer.length - size);
++                    if (count < 0) break;
++                    size += count;
++                }
++                return size;
++            });
++            Thread worker = new Thread(reader, "quark-eap-uim-reader");
++            worker.setDaemon(true);
++            worker.start();
++            try (java.io.OutputStream output = process.getOutputStream()) {
++                output.write(challenge);
++            }
++
++            if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
++                    || process.exitValue() != 0) {
++                return null;
++            }
++            int size = reader.get(500, java.util.concurrent.TimeUnit.MILLISECONDS);
++            if (size == 16 && (buffer[0] & 0xff) == 0xdc && buffer[1] == 14) {
++                return Arrays.copyOf(buffer, size);
++            }
++            if (size < 40 || size >= buffer.length || (buffer[0] & 0xff) != 0xdb) {
++                return null;
++            }
++            int resLength = buffer[1] & 0xff;
++            int ckIndex = 2 + resLength;
++            int ikIndex = ckIndex + 17;
++            if (resLength < 4 || resLength > 16 || size < ikIndex + 17
++                    || buffer[ckIndex] != 16 || buffer[ikIndex] != 16) {
++                return null;
++            }
++            return Arrays.copyOf(buffer, size);
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++            return null;
++        } catch (java.io.IOException | java.util.concurrent.ExecutionException
++                | java.util.concurrent.TimeoutException e) {
++            return null;
++        } finally {
++            if (process != null) {
++                process.destroyForcibly();
++                try {
++                    process.getInputStream().close();
++                } catch (java.io.IOException ignored) { }
++            }
++            if (reader != null) reader.cancel(true);
++            Arrays.fill(buffer, (byte) 0);
++        }
++    }
++
+     @VisibleForTesting
+     boolean isValidMac(String tag, EapMessage message, EapSimAkaTypeData typeData, byte[] extraData)
+             throws GeneralSecurityException, EapSimAkaInvalidAttributeException,
+diff --git a/src/java/com/android/internal/net/ipsec/ike/IkeSessionStateMachine.java b/src/java/com/android/internal/net/ipsec/ike/IkeSessionStateMachine.java
+index d321fbc..d810035 100644
+--- a/src/java/com/android/internal/net/ipsec/ike/IkeSessionStateMachine.java
++++ b/src/java/com/android/internal/net/ipsec/ike/IkeSessionStateMachine.java
+@@ -2595,6 +2595,11 @@ public class IkeSessionStateMachine extends AbstractSessionStateMachine {
+     /** CreateIkeLocalIkeInit represents state when IKE library initiates IKE_INIT exchange. */
+     @VisibleForTesting
+     public class CreateIkeLocalIkeInit extends BusyState {
++        private static final int NOTIFY_TYPE_COOKIE = 16390;
++        private static final int MAX_COOKIE_RETRIES = 3;
++
++        private int mCookieRetries;
++        private byte[] mLastCookie;
+         private IkeSecurityParameterIndex mLocalIkeSpiResource;
+         private IkeSecurityParameterIndex mRemoteIkeSpiResource;
+         private Retransmitter mRetransmitter;
+@@ -2604,6 +2609,8 @@ public class IkeSessionStateMachine extends AbstractSessionStateMachine {
+         @Override
+         public void enterState() {
+             try {
++                mCookieRetries = 0;
++                mLastCookie = null;
+                 IkeMessage request = buildIkeInitReq();
+ 
+                 // Register local SPI to receive the IKE INIT response.
+@@ -2657,7 +2664,9 @@ public class IkeSessionStateMachine extends AbstractSessionStateMachine {
+ 
+                 switch (decodeResult.status) {
+                     case DECODE_STATUS_OK:
+-                        handleResponseIkeMessage(((DecodeResultOk) decodeResult).ikeMessage);
++                        IkeMessage response = ((DecodeResultOk) decodeResult).ikeMessage;
++                        if (handleCookieChallenge(response)) return;
++                        handleResponseIkeMessage(response);
+                         mIkeInitResponseBytes = ikePacketBytes;
+ 
+                         // SA negotiation failed
+@@ -2756,6 +2765,54 @@ public class IkeSessionStateMachine extends AbstractSessionStateMachine {
+             }
+         }
+ 
++        private boolean handleCookieChallenge(IkeMessage response) {
++            if (response.ikeHeader.exchangeType != IkeHeader.EXCHANGE_TYPE_IKE_SA_INIT
++                    || response.ikePayloadList.size() != 1
++                    || !(response.ikePayloadList.get(0) instanceof IkeNotifyPayload)) {
++                return false;
++            }
++
++            IkeNotifyPayload cookie = (IkeNotifyPayload) response.ikePayloadList.get(0);
++            if (cookie.notifyType != NOTIFY_TYPE_COOKIE) return false;
++
++            IkeMessage previous = mRetransmitter.getMessage();
++            IkeHeader header = previous.ikeHeader;
++            if (response.ikeHeader.ikeInitiatorSpi != header.ikeInitiatorSpi
++                    || response.ikeHeader.fromIkeInitiator
++                    || cookie.protocolId != 0
++                    || cookie.spiSize != 0
++                    || cookie.notifyData.length < 1
++                    || cookie.notifyData.length > 64
++                    || mCookieRetries >= MAX_COOKIE_RETRIES
++                    || java.util.Arrays.equals(mLastCookie, cookie.notifyData)) {
++                return true;
++            }
++
++            // RFC 7296 section 2.6: prepend COOKIE and reuse the original IKE_INIT data.
++            List<IkePayload> payloads = new ArrayList<>();
++            payloads.add(new IkeNotifyPayload(NOTIFY_TYPE_COOKIE, cookie.notifyData));
++            int firstOriginalPayload = mCookieRetries == 0 ? 0 : 1;
++            payloads.addAll(previous.ikePayloadList.subList(
++                    firstOriginalPayload, previous.ikePayloadList.size()));
++            IkeMessage retry = new IkeMessage(
++                    new IkeHeader(
++                            header.ikeInitiatorSpi,
++                            header.ikeResponderSpi,
++                            IkePayload.PAYLOAD_TYPE_NOTIFY,
++                            header.exchangeType,
++                            header.isResponseMsg,
++                            header.fromIkeInitiator,
++                            header.messageId),
++                    payloads);
++            mRetransmitter.stopRetransmitting();
++            mLastCookie = cookie.notifyData;
++            mCookieRetries++;
++            mIkeInitRequestBytes = retry.encode();
++            logi("IKE_SA_INIT_COOKIE_RETRY");
++            mRetransmitter = new UnencryptedRetransmitter(retry);
++            return true;
++        }
++
+         private IkeMessage buildIkeInitReq() throws IOException {
+             // Generate IKE SPI
+             mLocalIkeSpiResource = mIkeSpiGenerator.allocateSpi(mLocalAddress);
+@@ -2777,6 +2834,12 @@ public class IkeSessionStateMachine extends AbstractSessionStateMachine {
+                             mLocalPort,
+                             mIkeSocket.getIkeServerPort(),
+                             mRandomFactory);
++            // Use the RFC 7296 IKE_SA_INIT example order: SA, KE, Nonce.
++            if (payloadList.get(1).payloadType == IkePayload.PAYLOAD_TYPE_NONCE
++                    && payloadList.get(2).payloadType == IkePayload.PAYLOAD_TYPE_KE) {
++                Collections.swap(payloadList, 1, 2);
++            }
++            logd("IKE_SA_INIT_KE_BEFORE_NONCE");
+             payloadList.add(
+                     new IkeNotifyPayload(
+                             IkeNotifyPayload.NOTIFY_TYPE_IKEV2_FRAGMENTATION_SUPPORTED));
+@@ -2968,18 +3031,20 @@ public class IkeSessionStateMachine extends AbstractSessionStateMachine {
+                             new IllegalStateException("Remote IPv6 server was behind a NAT"));
+                 }
+ 
+-                logd("Switching to UDP encap socket");
+-
+-                try {
+-                    IkeSocket newSocket =
+-                            IkeUdpEncapSocket.getIkeUdpEncapSocket(
+-                                    mIkeSessionParams.getNetwork(),
+-                                    mIpSecManager,
+-                                    IkeSessionStateMachine.this,
+-                                    getHandler().getLooper());
+-                    switchToIkeSocket(initIkeSpi, newSocket);
+-                } catch (ErrnoException | IOException | ResourceUnavailableException e) {
+-                    handleIkeFatalError(e);
++                if (!(mIkeSocket instanceof IkeUdpEncapSocket)) {
++                    logd("Switching to UDP encap socket");
++                    try {
++                        IkeSocket newSocket =
++                                IkeUdpEncapSocket.getIkeUdpEncapSocket(
++                                        mIkeSessionParams.getNetwork(),
++                                        mIpSecManager,
++                                        IkeSessionStateMachine.this,
++                                        getHandler().getLooper());
++                        switchToIkeSocket(initIkeSpi, newSocket);
++                    } catch (ErrnoException | IOException | ResourceUnavailableException e) {
++                        handleIkeFatalError(e);
++                        return;
++                    }
+                 }
+ 
+                 mIkeNattKeepalive =

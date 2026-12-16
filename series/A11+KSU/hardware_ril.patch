@@ -1,0 +1,35 @@
+diff --git a/rild/Android.mk b/rild/Android.mk
+index 55f2a18..783fa37 100644
+--- a/rild/Android.mk
++++ b/rild/Android.mk
+@@ -19,6 +19,11 @@ LOCAL_WHOLE_STATIC_LIBRARIES := \
+ 	librilutils
+ 
+ LOCAL_CFLAGS := -DRIL_SHLIB
++
++ifeq ($(BOARD_QUARK_IMS_RADIO_COMPAT),true)
++LOCAL_SHARED_LIBRARIES := libquark_ims_radio_compat $(LOCAL_SHARED_LIBRARIES)
++LOCAL_CFLAGS += -DQUARK_IMS_RADIO_COMPAT
++endif
+ LOCAL_CFLAGS += -Wall -Wextra -Werror
+ 
+ ifeq ($(SIM_COUNT), 2)
+diff --git a/rild/rild.c b/rild/rild.c
+index f135e4e..58aebb2 100644
+--- a/rild/rild.c
++++ b/rild/rild.c
+@@ -99,7 +99,14 @@ static int make_argv(char * args, char ** argv) {
+     return count;
+ }
+ 
++#if defined(QUARK_IMS_RADIO_COMPAT)
++extern void quark_ims_radio_compat_link(void);
++#endif
++
+ int main(int argc, char **argv) {
++#if defined(QUARK_IMS_RADIO_COMPAT)
++    quark_ims_radio_compat_link();
++#endif
+     // vendor ril lib path either passed in as -l parameter, or read from rild.libpath property
+     const char *rilLibPath = NULL;
+     // ril arguments either passed in as -- parameter, or read from rild.libargs property

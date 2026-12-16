@@ -1,0 +1,20 @@
+diff --git a/src/com/android/services/telephony/TelephonyConnection.java b/src/com/android/services/telephony/TelephonyConnection.java
+old mode 100755
+new mode 100644
+index b4dd050..8cad64f
+--- a/src/com/android/services/telephony/TelephonyConnection.java
++++ b/src/com/android/services/telephony/TelephonyConnection.java
+@@ -1365,7 +1365,12 @@ abstract class TelephonyConnection extends Connection implements Holdable {
+         setOriginalConnectionCapabilities(mOriginalConnection.getConnectionCapabilities());
+         setIsNetworkIdentifiedEmergencyCall(mOriginalConnection.isNetworkIdentifiedEmergencyCall());
+         setIsAdhocConferenceCall(mOriginalConnection.isAdhocConference());
+-        setAudioModeIsVoip(mOriginalConnection.getAudioModeIsVoip());
++        final boolean quarkUserspaceImsAudio = isImsConnection()
++                && android.os.Build.DEVICE.matches("(?:lineage_)?quark(?:_[a-z0-9]+)*")
++                && android.os.SystemProperties.getBoolean("ro.quark.ims.enabled", false)
++                && !mOriginalConnection.isNetworkIdentifiedEmergencyCall()
++                && !PhoneNumberUtils.isEmergencyNumber(mOriginalConnection.getAddress());
++        setAudioModeIsVoip(mOriginalConnection.getAudioModeIsVoip() || quarkUserspaceImsAudio);
+         setTelephonyVideoProvider(mOriginalConnection.getVideoProvider());
+         setAudioQuality(mOriginalConnection.getAudioQuality());
+         setTechnologyTypeExtra();
