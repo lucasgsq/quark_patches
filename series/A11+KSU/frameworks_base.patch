@@ -1,0 +1,62 @@
+diff --git a/cmds/bootanimation/BootAnimation.cpp b/cmds/bootanimation/BootAnimation.cpp
+--- a/cmds/bootanimation/BootAnimation.cpp
++++ b/cmds/bootanimation/BootAnimation.cpp
+@@ -43,6 +43,7 @@
+ #include <android-base/properties.h>
+
+ #include <ui/DisplayConfig.h>
++#include <ui/DisplayState.h>
+ #include <ui/PixelFormat.h>
+ #include <ui/Rect.h>
+ #include <ui/Region.h>
+@@ -1240,6 +1241,39 @@
+     // This will poll mDisplayEventReceiver and if there are new events it'll call
+     // displayEventCallback synchronously.
+     mLooper->pollOnce(0);
++    updateViewportScale();
++}
++
++void BootAnimation::updateViewportScale() {
++    if (mShuttingDown || !mFlingerSurfaceControl || mWidth <= 0 || mHeight <= 0) {
++        return;
++    }
++    // bootanimation_main.cpp allocates BootAnimation, so keep the class layout intact.
++    static nsecs_t lastViewportCheck = 0;
++    static float appliedScale = 1.0f;
++    const nsecs_t now = systemTime();
++    if (now - lastViewportCheck < milliseconds_to_nanoseconds(100)) {
++        return;
++    }
++    lastViewportCheck = now;
++
++    ui::DisplayState state;
++    if (SurfaceComposerClient::getDisplayState(mDisplayToken, &state) != NO_ERROR) {
++        return;
++    }
++    const int width = state.viewport.getWidth();
++    const int height = state.viewport.getHeight();
++    float scale = 1.0f;
++    if (state.orientation == ui::ROTATION_0 && width > 0 && height > 0 &&
++        int64_t(width) * mHeight == int64_t(height) * mWidth) {
++        // WindowManager can shrink the layer stack while the native animation is playing.
++        scale = static_cast<float>(width) / mWidth;
++    }
++    if (scale != appliedScale && SurfaceComposerClient::Transaction()
++            .setMatrix(mFlingerSurfaceControl, scale, 0.0f, 0.0f, scale)
++            .apply() == NO_ERROR) {
++        appliedScale = scale;
++    }
+ }
+
+ void BootAnimation::handleViewport(nsecs_t timestep) {
+diff --git a/cmds/bootanimation/BootAnimation.h b/cmds/bootanimation/BootAnimation.h
+--- a/cmds/bootanimation/BootAnimation.h
++++ b/cmds/bootanimation/BootAnimation.h
+@@ -152,6 +152,7 @@
+     class DisplayEventCallback;
+     int displayEventCallback(int fd, int events, void* data);
+     void processDisplayEvents();
++    void updateViewportScale();
+
+     status_t initTexture(Texture* texture, AssetManager& asset, const char* name);
+     status_t initTexture(FileMap* map, int* width, int* height);
