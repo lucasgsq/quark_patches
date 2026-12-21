@@ -1,0 +1,110 @@
+--- a/media/libmediaplayerservice/StagefrightRecorder.cpp
++++ b/media/libmediaplayerservice/StagefrightRecorder.cpp
+@@ -24,4 +24,8 @@
+
+ #include <algorithm>
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include <utility>
+
+ #include <android-base/properties.h>
+@@ -63,4 +67,35 @@
+
+ namespace android {
++
++namespace {
++
++// Independent of flock(), which identifies actual Full HD requests on
++// the same inode. An OFD lease belongs to this recorder's fd, even when other
++// camera threads open and close the request map.
++constexpr int kSetQuarkRecorderLease = 37;  // F_OFD_SETLK
++constexpr off_t kQuarkRecorderByte = 1;
++constexpr char kQuarkMapPrefix[] = "/data/cam/quark-hal3-request-map-";
++
++android::base::unique_fd quarkRecorderLease() {
++    const char* path = std::getenv("QUARK_HAL3_REQUEST_MAP_PATH");
++    if (!path || std::strncmp(path, kQuarkMapPrefix, sizeof(kQuarkMapPrefix) - 1) != 0) {
++        return {};
++    }
++    android::base::unique_fd fd(open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
++    if (!fd.ok()) return {};
++#if defined(__LP64__)
++    struct flock lease{};
++#else
++    struct flock64 lease{};
++#endif
++    lease.l_type = F_RDLCK;
++    lease.l_whence = SEEK_SET;
++    lease.l_start = kQuarkRecorderByte;
++    lease.l_len = 1;
++    if (fcntl(fd.get(), kSetQuarkRecorderLease, &lease) != 0) return {};
++    return fd;
++}
++
++}  // namespace
+
+ static const float kTypicalDisplayRefreshingRate = 60.f;
+@@ -1024,4 +1059,10 @@
+     }
+
++    android::base::unique_fd quarkLease;
++    if (!mStarted && mVideoSource == VIDEO_SOURCE_SURFACE &&
++            mVideoWidth == 1920 && mVideoHeight == 1080) {
++        quarkLease = quarkRecorderLease();
++    }
++
+     switch (mOutputFormat) {
+         case OUTPUT_FORMAT_DEFAULT:
+@@ -1066,4 +1107,9 @@
+         mWriter.clear();
+         mWriter = NULL;
++    }
++
++    if (status == OK && quarkLease.ok()) {
++        mQuarkCppRecorderLease = std::move(quarkLease);
++        ALOGI("quark_cpp_recorder_lease active=1");
+     }
+
+@@ -2051,4 +2097,8 @@
+     }
+
++    if (mQuarkCppRecorderLease.ok()) {
++        mQuarkCppRecorderLease.reset();
++        ALOGI("quark_cpp_recorder_lease active=0");
++    }
+     return OK;
+ }
+@@ -2065,4 +2115,9 @@
+     }
+
++    if (mVideoSource == VIDEO_SOURCE_SURFACE &&
++            mVideoWidth == 1920 && mVideoHeight == 1080) {
++        mQuarkCppRecorderLease = quarkRecorderLease();
++        if (mQuarkCppRecorderLease.ok()) ALOGI("quark_cpp_recorder_lease active=1");
++    }
+     int64_t resumeStartTimeUs = systemTime() / 1000;
+
+@@ -2138,4 +2193,8 @@
+         err = mWriter->stop();
+         mWriter.clear();
++    }
++    if (mQuarkCppRecorderLease.ok()) {
++        mQuarkCppRecorderLease.reset();
++        ALOGI("quark_cpp_recorder_lease active=0");
+     }
+
+--- a/media/libmediaplayerservice/StagefrightRecorder.h
++++ b/media/libmediaplayerservice/StagefrightRecorder.h
+@@ -19,4 +19,5 @@
+ #define STAGEFRIGHT_RECORDER_H_
+
++#include <android-base/unique_fd.h>
+ #include <media/MediaMetricsItem.h>
+ #include <media/MediaRecorderBase.h>
+@@ -92,4 +93,5 @@
+     };
+
++    android::base::unique_fd mQuarkCppRecorderLease;
+     mutable Mutex mLock;
+     sp<hardware::ICamera> mCamera;

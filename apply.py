@@ -25,6 +25,7 @@ def main(variant):
             "packages_services_Telephony": "packages/services/Telephony",
             "external_selinux": "external/selinux",
             "frameworks_base": "frameworks/base",
+            "frameworks_av": "frameworks/av",
         })
     bases = (series / "bases.txt").read_text().splitlines()
     if len(bases) != len(projects):
