@@ -1,0 +1,23 @@
+diff --git a/mm-video-v4l2/vidc/venc/src/video_encoder_device_v4l2.cpp b/mm-video-v4l2/vidc/venc/src/video_encoder_device_v4l2.cpp
+index aff6a08752d963c758e7c0cd4f5581dc80c28bb4..69566a8ceb75e3a8200838072df7dad5727b0436 100644
+--- a/mm-video-v4l2/vidc/venc/src/video_encoder_device_v4l2.cpp
++++ b/mm-video-v4l2/vidc/venc/src/video_encoder_device_v4l2.cpp
+@@ -2108,6 +2108,18 @@ unsigned venc_dev::venc_start(void)
+         return 1;
+     }
+ 
++    if (metadatamode && !venc_handle->is_secure_session() &&
++            m_sVenc_cfg.codectype == V4L2_PIX_FMT_H264 &&
++            m_sVenc_cfg.input_width == 1920 && m_sVenc_cfg.input_height == 1080 &&
++            m_sVenc_cfg.fps_den != 0 &&
++            m_sVenc_cfg.fps_num >= 59ul * m_sVenc_cfg.fps_den &&
++            m_sVenc_cfg.fps_num <= 61ul * m_sVenc_cfg.fps_den) {
++        // Select the driver's Turbo vote before STREAMON scales Venus and DDR.
++        const bool applied = venc_set_perf_level(OMX_QCOM_PerfLevelTurbo);
++        ALOGI("quark_fhd60_venc_turbo ok=%d input_slots=%lu", applied,
++                m_sInput_buff_property.actualcount);
++    }
++
+     buf_type=V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+     DEBUG_PRINT_LOW("send_command_proxy(): Idle-->Executing");
+     ret=ioctl(m_nDriver_fd, VIDIOC_STREAMON,&buf_type);

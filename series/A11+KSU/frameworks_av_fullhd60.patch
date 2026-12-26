@@ -1,0 +1,320 @@
+diff --git a/services/camera/libcameraservice/device3/Camera3SharedOutputStream.cpp b/services/camera/libcameraservice/device3/Camera3SharedOutputStream.cpp
+index 86b45cb2dbe0bc2ab63c86d5c063f70fdd74e6c5..f028e55479d07ff532333fa648571aabdae94bfb 100644
+--- a/services/camera/libcameraservice/device3/Camera3SharedOutputStream.cpp
++++ b/services/camera/libcameraservice/device3/Camera3SharedOutputStream.cpp
+@@ -252,6 +252,12 @@ status_t Camera3SharedOutputStream::configureQueueLocked() {
+         return res;
+     }
+ 
++    const int allocationFormat = mStreamSplitter->getAllocationFormat();
++    if (allocationFormat != camera3_stream::format) {
++        res = native_window_set_buffers_format(mConsumer.get(), allocationFormat);
++        if (res != OK) return res;
++        ALOGI("quark_fhd60_venus_allocation format=%#x", allocationFormat);
++    }
+     return OK;
+ }
+ 
+diff --git a/services/camera/libcameraservice/device3/Camera3StreamSplitter.cpp b/services/camera/libcameraservice/device3/Camera3StreamSplitter.cpp
+index cd88e19528e873196a780295e96498d8168870ed..437a516a89ac3c498423cf42d7bfc5d648ab1db6 100644
+--- a/services/camera/libcameraservice/device3/Camera3StreamSplitter.cpp
++++ b/services/camera/libcameraservice/device3/Camera3StreamSplitter.cpp
+@@ -33,6 +33,9 @@
+ #include <utils/Trace.h>
+ 
+ #include <cutils/atomic.h>
++#include <cutils/properties.h>
++
++#include <algorithm>
+ 
+ #include "Camera3StreamSplitter.h"
+ 
+@@ -95,7 +98,37 @@ status_t Camera3StreamSplitter::connect(const std::unordered_map<size_t, sp<Surf
+         return NO_MEMORY;
+     }
+ 
+-    res = mProducer->setAsyncMode(true);
++    // A shared private Full HD stream is created by the high-rate video path.
++    // Keep the encoder's buffer and fences even when its preview consumer lags.
++    mQuarkDeferredInput = false;
++    constexpr size_t previewLimit = 2;
++    mQuarkPreviewLimit = 0;
++    mQuarkPreviewSkipped = 0;
++    mQuarkPreviewDelivered = 0;
++    mQuarkPreviewQueued.clear();
++    if (!mUseHalBufManager && width == 1920 && height == 1080 && surfaces.size() == 2 &&
++            format == HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED &&
++            (consumerUsage & GRALLOC_USAGE_HW_VIDEO_ENCODER)) {
++        size_t previewCount = 0;
++        size_t encoderCount = 0;
++        for (const auto& item : surfaces) {
++            auto* window = static_cast<ANativeWindow*>(item.second.get());
++            uint64_t endpointUsage = 0;
++            if (native_window_get_consumer_usage(window, &endpointUsage) != OK) continue;
++            if (endpointUsage & GRALLOC_USAGE_HW_VIDEO_ENCODER) {
++                mQuarkEncoderId = item.first;
++                ++encoderCount;
++            } else if (endpointUsage & GRALLOC_USAGE_HW_TEXTURE) {
++                mQuarkPreviewId = item.first;
++                ++previewCount;
++            }
++        }
++        mQuarkDeferredInput = previewCount == 1 && encoderCount == 1;
++        if (mQuarkDeferredInput) mQuarkPreviewLimit = previewLimit;
++    }
++    // A full input queue must retain its oldest queued frame so the release
++    // callback can dispatch it as soon as a consumer gives back a slot.
++    res = mProducer->setAsyncMode(!mQuarkDeferredInput);
+     if (res != OK) {
+         SP_LOGE("%s: Failed to enable input queue async mode: %s(%d)", __FUNCTION__,
+                 strerror(-res), res);
+@@ -103,10 +136,18 @@ status_t Camera3StreamSplitter::connect(const std::unordered_map<size_t, sp<Surf
+     }
+ 
+     res = mConsumer->consumerConnect(this, /* controlledByApp */ false);
++    if (res == OK && mQuarkDeferredInput)
++        SP_LOGI("quark_fhd60_split_drain active limit=%zu", mMaxConsumerBuffers);
++    if (res == OK && mQuarkPreviewLimit > 0)
++        SP_LOGI("quark_fhd60_preview_limit active at dispatch max=%zu", mQuarkPreviewLimit);
+ 
+     mWidth = width;
+     mHeight = height;
+-    mFormat = format;
++    // The legacy EGL importer cannot use the opaque encoder allocation as
++    // a texture in this shared stream. Qualcomm VENUS NV12 uses the same
++    // stride and scanline layout as NV12_ENCODEABLE.
++    constexpr int kVenusNv12 = 0x7FA30C04;
++    mFormat = mQuarkPreviewLimit ? static_cast<android::PixelFormat>(kVenusNv12) : format;
+     mProducerUsage = producerUsage;
+     mAcquiredInputBuffers = 0;
+ 
+@@ -122,6 +163,18 @@ status_t Camera3StreamSplitter::getOnFrameAvailableResult() {
+ void Camera3StreamSplitter::disconnect() {
+     ATRACE_CALL();
+     Mutex::Autolock lock(mMutex);
++    if (mQuarkDeferredInput) {
++        SP_LOGI("quark_fhd60_split_drain deferred=%zu dispatched=%zu errors=%zu pending=%zu",
++                mQuarkInputDeferred, mQuarkInputDispatched, mQuarkInputErrors, mQuarkPendingInput);
++        mQuarkDeferredInput = false;
++        mQuarkPendingInput = 0;
++        if (mQuarkPreviewLimit > 0) {
++            SP_LOGI("quark_fhd60_preview_dispatch delivered=%zu skipped=%zu pending=%zu",
++                    mQuarkPreviewDelivered, mQuarkPreviewSkipped, mQuarkPreviewQueued.size());
++            mQuarkPreviewLimit = 0;
++        }
++        mQuarkPreviewQueued.clear();
++    }
+ 
+     for (auto& notifier : mNotifiers) {
+         sp<IGraphicBufferProducer> producer = notifier.first;
+@@ -404,6 +457,7 @@ status_t Camera3StreamSplitter::notifyBufferReleased(const sp<GraphicBuffer>& bu
+     Mutex::Autolock lock(mMutex);
+ 
+     uint64_t bufferId = buffer->getId();
++    if (mQuarkPreviewLimit > 0) mQuarkPreviewQueued.erase(bufferId);
+     std::unique_ptr<BufferTracker> tracker_ptr = std::move(mBuffers[bufferId]);
+     mBuffers.erase(bufferId);
+ 
+@@ -420,11 +474,11 @@ status_t Camera3StreamSplitter::attachBufferToOutputs(ANativeWindowBuffer* anb,
+     sp<GraphicBuffer> gb(static_cast<GraphicBuffer*>(anb));
+     uint64_t bufferId = gb->getId();
+ 
+-    // Initialize buffer tracker for this input buffer
++    // Prepare both outputs while the HAL owns the buffer. Preparing a slot
++    // does not consume preview credit until the completed buffer is queued.
+     auto tracker = std::make_unique<BufferTracker>(gb, surface_ids);
+-
+-    for (auto& surface_id : surface_ids) {
+-        sp<IGraphicBufferProducer>& gbp = mOutputs[surface_id];
++    for (const auto surface_id : surface_ids) {
++        const sp<IGraphicBufferProducer> gbp = mOutputs[surface_id];
+         if (gbp.get() == nullptr) {
+             //Output surface got likely removed by client.
+             continue;
+@@ -480,16 +534,50 @@ status_t Camera3StreamSplitter::attachBufferToOutputs(ANativeWindowBuffer* anb,
+ void Camera3StreamSplitter::onFrameAvailable(const BufferItem& /*item*/) {
+     ATRACE_CALL();
+     Mutex::Autolock lock(mMutex);
++    if (mQuarkDeferredInput) {
++        ++mQuarkPendingInput;
++        if (mQuarkDrainingInput || mAcquiredInputBuffers > mMaxConsumerBuffers)
++            ++mQuarkInputDeferred;
++        // This buffer is queued. A release can finish delivery even if the
++        // input BufferQueue has no acquisition credit in this callback.
++        mOnFrameAvailableRes.store(OK);
++        drainQuarkInputLocked(1);
++        return;
++    }
++
++    mOnFrameAvailableRes.store(dispatchInputLocked(nullptr));
++}
++
++void Camera3StreamSplitter::drainQuarkInputLocked(size_t budget) {
++    if (!mQuarkDeferredInput || mQuarkDrainingInput || mQuarkPendingInput == 0 ||
++            mAcquiredInputBuffers > mMaxConsumerBuffers) {
++        return;
++    }
++    ATRACE_NAME("Quark FHD drain shared input");
++    mQuarkDrainingInput = true;
++    while (budget > 0 && mQuarkDeferredInput && mQuarkPendingInput != 0 &&
++            mAcquiredInputBuffers <= mMaxConsumerBuffers) {
++        --budget;
++        bool acquired = false;
++        const status_t res = dispatchInputLocked(&acquired);
++        if (res != OK) ++mQuarkInputErrors;
++        if (!mQuarkDeferredInput || !acquired) break;
++        --mQuarkPendingInput;
++        ++mQuarkInputDispatched;
++    }
++    mQuarkDrainingInput = false;
++}
+ 
++status_t Camera3StreamSplitter::dispatchInputLocked(bool* acquired) {
+     // Acquire and detach the buffer from the input
+     BufferItem bufferItem;
+     status_t res = mConsumer->acquireBuffer(&bufferItem, /* presentWhen */ 0);
+     if (res != NO_ERROR) {
+         SP_LOGE("%s: Acquiring buffer from input failed (%d)", __FUNCTION__, res);
+-        mOnFrameAvailableRes.store(res);
+-        return;
++        return res;
+     }
+ 
++    if (acquired != nullptr) *acquired = true;
+     uint64_t bufferId;
+     if (bufferItem.mGraphicBuffer != nullptr) {
+         mInputSlots[bufferItem.mSlot] = bufferItem;
+@@ -498,16 +586,14 @@ void Camera3StreamSplitter::onFrameAvailable(const BufferItem& /*item*/) {
+         mInputSlots[bufferItem.mSlot].mFrameNumber = bufferItem.mFrameNumber;
+     } else {
+         SP_LOGE("%s: Invalid input graphic buffer!", __FUNCTION__);
+-        mOnFrameAvailableRes.store(BAD_VALUE);
+-        return;
++        return BAD_VALUE;
+     }
+     bufferId = bufferItem.mGraphicBuffer->getId();
+ 
+     if (mBuffers.find(bufferId) == mBuffers.end()) {
+         SP_LOGE("%s: Acquired buffer doesn't exist in attached buffer map",
+                 __FUNCTION__);
+-        mOnFrameAvailableRes.store(INVALID_OPERATION);
+-        return;
++        return INVALID_OPERATION;
+     }
+ 
+     mAcquiredInputBuffers++;
+@@ -519,37 +605,65 @@ void Camera3StreamSplitter::onFrameAvailable(const BufferItem& /*item*/) {
+     }
+ 
+     // Attach and queue the buffer to each of the outputs
+-    BufferTracker& tracker = *(mBuffers[bufferId]);
++    auto requestedSurfaces = mBuffers[bufferId]->requestedSurfaces();
++    const bool sharedVideoPreview = mQuarkPreviewLimit > 0 && requestedSurfaces.size() == 2 &&
++            ((requestedSurfaces[0] == mQuarkPreviewId && requestedSurfaces[1] == mQuarkEncoderId) ||
++             (requestedSurfaces[1] == mQuarkPreviewId && requestedSurfaces[0] == mQuarkEncoderId));
++    if (sharedVideoPreview && requestedSurfaces[0] == mQuarkPreviewId) {
++        std::swap(requestedSurfaces[0], requestedSurfaces[1]);
++    }
+ 
+     SP_LOGV("%s: BufferTracker for buffer %" PRId64 ", number of requests %zu",
+-           __FUNCTION__, bufferItem.mGraphicBuffer->getId(), tracker.requestedSurfaces().size());
+-    for (const auto id : tracker.requestedSurfaces()) {
++           __FUNCTION__, bufferItem.mGraphicBuffer->getId(), requestedSurfaces.size());
++    for (const auto id : requestedSurfaces) {
+ 
+         if (mOutputs[id] == nullptr) {
+             //Output surface got likely removed by client.
+             continue;
+         }
+ 
++        const bool preview = mQuarkPreviewLimit > 0 && id == mQuarkPreviewId;
++        if (preview && sharedVideoPreview && mQuarkPreviewQueued.size() >= mQuarkPreviewLimit) {
++            // A queued or acquired preview can retain a shared buffer. A slot
++            // only attached to the preview has no consumer yet and can stay
++            // dequeued for reuse the next time this buffer comes through.
++            ++mQuarkPreviewSkipped;
++            decrementBufRefCountLocked(bufferId, id);
++            continue;
++        }
++        if (preview) mQuarkPreviewQueued.insert(bufferId);
+         res = outputBufferLocked(mOutputs[id], bufferItem, id);
++        if (preview && res == OK) ++mQuarkPreviewDelivered;
+         if (res != OK) {
+             SP_LOGE("%s: outputBufferLocked failed %d", __FUNCTION__, res);
+-            mOnFrameAvailableRes.store(res);
+             // If we fail to send buffer to certain output, keep sending to
+             // other outputs.
+             continue;
+         }
+     }
+ 
+-    mOnFrameAvailableRes.store(res);
++    return res;
+ }
+ 
+ void Camera3StreamSplitter::onFrameReplaced(const BufferItem& item) {
+     ATRACE_CALL();
++    {
++        Mutex::Autolock lock(mMutex);
++        if (mQuarkDeferredInput) {
++            ++mQuarkInputErrors;
++            SP_LOGW("quark_fhd60_split_unexpected_replacement");
++            if (mQuarkPendingInput == 0) mQuarkPendingInput = 1;
++            mOnFrameAvailableRes.store(OK);
++            drainQuarkInputLocked(1);
++            return;
++        }
++    }
+     onFrameAvailable(item);
+ }
+ 
+ void Camera3StreamSplitter::decrementBufRefCountLocked(uint64_t id, size_t surfaceId) {
+     ATRACE_CALL();
++    if (mQuarkPreviewLimit > 0 && surfaceId == mQuarkPreviewId) mQuarkPreviewQueued.erase(id);
+ 
+     if (mBuffers[id] == nullptr) {
+         return;
+@@ -656,6 +770,9 @@ void Camera3StreamSplitter::onBufferReleasedByOutput(
+     }
+ 
+     returnOutputBufferLocked(fence, from, surfaceId, slot);
++    // A downstream release can restore acquisition credit. Resume the pending
++    // frame here instead of waiting in the HAL result callback.
++    drainQuarkInputLocked(mQuarkPendingInput);
+ }
+ 
+ void Camera3StreamSplitter::onBufferReplacedLocked(
+diff --git a/services/camera/libcameraservice/device3/Camera3StreamSplitter.h b/services/camera/libcameraservice/device3/Camera3StreamSplitter.h
+index 4eb455abea703a88cbe8e7f5478f111524a6cad5..0fc2d80c223118fb2b7ac8b94b750c3d14e7130f 100644
+--- a/services/camera/libcameraservice/device3/Camera3StreamSplitter.h
++++ b/services/camera/libcameraservice/device3/Camera3StreamSplitter.h
+@@ -87,6 +87,7 @@ public:
+     // onFrameAvailable is void. This function should be called by the producer
+     // right after calling queueBuffer().
+     status_t getOnFrameAvailableResult();
++    int getAllocationFormat() const { return mFormat; }
+ 
+     // Disconnect the buffer queue from output surfaces.
+     void disconnect();
+@@ -282,6 +283,21 @@ private:
+     // Currently acquired input buffers
+     size_t mAcquiredInputBuffers;
+ 
++    status_t dispatchInputLocked(bool* acquired);
++    void drainQuarkInputLocked(size_t budget);
++    bool mQuarkDeferredInput = false;
++    bool mQuarkDrainingInput = false;
++    size_t mQuarkPendingInput = 0;
++    size_t mQuarkInputDeferred = 0;
++    size_t mQuarkInputDispatched = 0;
++    size_t mQuarkInputErrors = 0;
++    size_t mQuarkPreviewLimit = 0;
++    size_t mQuarkPreviewId = 0;
++    size_t mQuarkEncoderId = 0;
++    std::unordered_set<uint64_t> mQuarkPreviewQueued;
++    size_t mQuarkPreviewSkipped = 0;
++    size_t mQuarkPreviewDelivered = 0;
++
+     String8 mConsumerName;
+ 
+     const bool mUseHalBufManager;

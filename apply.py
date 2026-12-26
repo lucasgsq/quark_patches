@@ -13,6 +13,12 @@ PROJECTS = {
 }
 
 
+A11_SUPPLEMENTAL_PATCHES = {
+    "hardware_qcom_media": "hardware_qcom_media_fullhd60.patch",
+    "frameworks_av": "frameworks_av_fullhd60.patch",
+}
+
+
 def main(variant):
     if variant not in ("A11+KSU", "A12+"):
         raise SystemExit("Expected A11+KSU or A12+")
@@ -36,13 +42,17 @@ def main(variant):
         head = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
         if head != base:
             raise SystemExit(f"Quark patches: unexpected revision in {path}. Sync the manifest.")
-        patch = str(series / (name + ".patch"))
+        patches = [name + ".patch"]
+        if variant == "A11+KSU" and name in A11_SUPPLEMENTAL_PATCHES:
+            patches.append(A11_SUPPLEMENTAL_PATCHES[name])
         apply = git + ["apply"]
-        if subprocess.run(apply + ["--reverse", "--check", patch],
-                          capture_output=True).returncode == 0:
-            continue
-        subprocess.run(apply + ["--check", patch], check=True)
-        pending.append((apply, patch))
+        for patch_name in patches:
+            patch = str(series / patch_name)
+            if subprocess.run(apply + ["--reverse", "--check", patch],
+                              capture_output=True).returncode == 0:
+                continue
+            subprocess.run(apply + ["--check", patch], check=True)
+            pending.append((apply, patch))
     for apply, patch in pending:
         subprocess.run(apply + [patch], check=True)
 
