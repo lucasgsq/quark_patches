@@ -14,8 +14,8 @@ PROJECTS = {
 
 
 A11_SUPPLEMENTAL_PATCHES = {
-    "hardware_qcom_media": "hardware_qcom_media_fullhd60.patch",
-    "frameworks_av": "frameworks_av_fullhd60.patch",
+    "hardware_qcom_media": ("hardware_qcom_media_fullhd60.patch", "hardware_qcom_media_hfr.patch"),
+    "frameworks_av": ("frameworks_av_fullhd60.patch", "frameworks_av_hfr.patch"),
 }
 
 
@@ -44,7 +44,7 @@ def main(variant):
             raise SystemExit(f"Quark patches: unexpected revision in {path}. Sync the manifest.")
         patches = [name + ".patch"]
         if variant == "A11+KSU" and name in A11_SUPPLEMENTAL_PATCHES:
-            patches.append(A11_SUPPLEMENTAL_PATCHES[name])
+            patches.extend(A11_SUPPLEMENTAL_PATCHES[name])
         apply = git + ["apply"]
         for patch_name in patches:
             patch = str(series / patch_name)

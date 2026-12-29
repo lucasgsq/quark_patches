@@ -1,0 +1,20 @@
+--- a/mm-video-v4l2/vidc/venc/Android.mk
++++ b/mm-video-v4l2/vidc/venc/Android.mk
+@@ -133,7 +133,17 @@
+ 
+ LOCAL_SRC_FILES   += ../common/src/extra_data_handler.cpp
+ 
++ifeq ($(TARGET_DEVICE),quark)
++# The HFR component preserves the APQ8084 encoder ABI and the normal video modes.
++LOCAL_PREBUILT_MODULE_FILE := vendor/motorola/quark/camera-runtime/libOmxVenc.so
++LOCAL_MODULE_CLASS := SHARED_LIBRARIES
++LOCAL_MODULE_SUFFIX := .so
++LOCAL_CHECK_ELF_FILES := false
++LOCAL_STRIP_MODULE := false
++include $(BUILD_PREBUILT)
++else
+ include $(BUILD_SHARED_LIBRARY)
++endif
+ 
+ # -----------------------------------------------------------------------------
+ #  #                       Make the apps-test (mm-venc-omx-test720p)

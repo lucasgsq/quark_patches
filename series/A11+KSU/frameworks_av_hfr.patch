@@ -1,0 +1,101 @@
+--- a/media/libmediaplayerservice/StagefrightRecorder.cpp
++++ b/media/libmediaplayerservice/StagefrightRecorder.cpp
+@@ -1848,9 +1848,19 @@
+     bool preferBFrames = true; // we like B-frames as it produces better quality per bitrate
+     format->setInt32("priority", 0 /* realtime */);
+     float maxPlaybackFps = mFrameRate; // assume video is only played back at normal speed
++    const bool quarkHd120 = mCaptureFpsEnable && mVideoSource == VIDEO_SOURCE_SURFACE &&
++        mVideoWidth == 1280 && mVideoHeight == 720 &&
++        mFrameRate == 30 && mCaptureFps == 120.0 && mVideoEncoder == VIDEO_ENCODER_H264 &&
++        ::android::base::GetProperty("ro.product.device", "").compare(0, 5, "quark") == 0;
+ 
+     if (mCaptureFpsEnable) {
+-        format->setFloat("operating-rate", mCaptureFps);
++    if (quarkHd120) {
++        ALOGI("Quark 720p120 slow-motion encoder");
++        format->setInt32("bitrate-mode", 2 /* CBR */);
++        format->setInt32("latency", 1);
++        format->setInt32("max-bframes", 0);
++    }
++    format->setFloat("operating-rate", quarkHd120 ? 220.0f : mCaptureFps);
+ 
+         // enable layering for all time lapse and high frame rate recordings
+         if (mFrameRate / mCaptureFps >= 1.9) { // time lapse
+@@ -1887,7 +1897,7 @@
+         }
+     }
+ 
+-    if (tsLayers > 1) {
++    if (tsLayers > 1 && !quarkHd120) {
+         uint32_t bLayers = std::min(2u, tsLayers - 1); // use up-to 2 B-layers
+         // TODO(b/341121900): Remove this once B frames are handled correctly in screen recorder
+         // use case in case of mic only
+--- a/services/camera/libcameraservice/Android.bp
++++ b/services/camera/libcameraservice/Android.bp
+@@ -165,3 +165,66 @@
+ 
+ }
+ 
++
++// The Quark build uses the camera service ABI with the HFR buffer queue.
++cc_prebuilt_library_shared {
++    name: "libcameraservice",
++    prefer: true,
++    compile_multilib: "32",
++    srcs: [":quark_cameraservice_runtime"],
++    export_include_dirs: ["."],
++    shared_libs: [
++        "libbase",
++        "libdl",
++        "libexif",
++        "libui",
++        "liblog",
++        "libutilscallstack",
++        "libutils",
++        "libbinder",
++        "libcutils",
++        "libmedia",
++        "libmediautils",
++        "libcamera_client",
++        "libcamera_metadata",
++        "libdynamic_depth",
++        "libfmq",
++        "libgui",
++        "libhardware",
++        "libhidlbase",
++        "libimage_io",
++        "libjpeg",
++        "libmedia_codeclist",
++        "libmedia_omx",
++        "libmemunreachable",
++        "libsensorprivacy",
++        "libstagefright",
++        "libstagefright_foundation",
++        "libxml2",
++        "libyuv",
++        "android.frameworks.cameraservice.common@2.0",
++        "android.frameworks.cameraservice.service@2.0",
++        "android.frameworks.cameraservice.service@2.1",
++        "android.frameworks.cameraservice.device@2.0",
++        "android.hardware.camera.common@1.0",
++        "android.hardware.camera.provider@2.4",
++        "android.hardware.camera.provider@2.5",
++        "android.hardware.camera.provider@2.6",
++        "android.hardware.camera.device@1.0",
++        "android.hardware.camera.device@3.2",
++        "android.hardware.camera.device@3.3",
++        "android.hardware.camera.device@3.4",
++        "android.hardware.camera.device@3.5",
++        "android.hardware.camera.device@3.6"
++    ],
++    export_shared_lib_headers: [
++        "libbinder",
++        "libcamera_client",
++        "libfmq",
++        "libsensorprivacy",
++    ],
++    check_elf_files: false,
++    strip: {
++        none: true,
++    },
++}
